@@ -1,7 +1,58 @@
-﻿# Backdroply Backend
+# Backdroply Backend
 
-Spring Boot API with JWT auth, token wallet, billing hooks and Liquibase migrations.
+Spring Boot API for auth, token wallet, job orchestration, payment hooks, and media history.
 
-## Run
+## Scope
+
+- Google OAuth login verification (web + mobile)
+- JWT auth (cookie for web, bearer token for mobile)
+- Token wallet and token spending rules
+- Job lifecycle + engine communication
+- Billing intent and webhook handling
+- Optional S3/MinIO output persistence (My Media)
+- Account deletion and privacy-related endpoints
+
+## Database Migration (Liquibase)
+
+Liquibase is enabled in runtime config:
+
+- `src/main/resources/application.yml`
+- `src/main/resources/db/changelog/db.changelog-master.yaml`
+
+Underlying SQL change sets:
+
+- `src/main/resources/db/migration/V1__init.sql`
+- `src/main/resources/db/migration/V2__jobs_concurrency_and_storage.sql`
+- `src/main/resources/db/migration/V3__deleted_identities.sql`
+- `src/main/resources/db/migration/V4__billing_provider_reference_unique.sql`
+- `src/main/resources/db/migration/V5__webhook_event_log.sql`
+
+## Local Development
+
+Requirements:
+
+- Java 21+
+- PostgreSQL 16+ (or Docker)
+
+Run:
+
+```bash
 mvn spring-boot:run
+```
 
+## Test
+
+```bash
+mvn test
+```
+
+## Main Environment Variables
+
+- `SPRING_DATASOURCE_URL`
+- `SPRING_DATASOURCE_USERNAME`
+- `SPRING_DATASOURCE_PASSWORD`
+- `APP_JWT_SECRET`
+- `APP_GOOGLE_CLIENT_ID`
+- `APP_ENGINE_BASE_URL`
+- `APP_ENGINE_SHARED_TOKEN`
+- `APP_STORAGE_ENABLED` and storage credentials when enabled
