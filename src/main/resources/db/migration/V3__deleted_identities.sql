@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS deleted_identities (
+    id BIGSERIAL PRIMARY KEY,
+    google_sub_hash VARCHAR(128) UNIQUE NOT NULL,
+    deleted_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+);

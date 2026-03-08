@@ -1,0 +1,50 @@
+databaseChangeLog:
+  - changeSet:
+      id: 0001-init
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V1__init.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0002-jobs-concurrency-storage
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V2__jobs_concurrency_and_storage.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0003-deleted-identities
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V3__deleted_identities.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0004-billing-provider-reference-unique
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V4__billing_provider_reference_unique.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0005-webhook-event-log
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V5__webhook_event_log.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false

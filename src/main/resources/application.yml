@@ -1,0 +1,95 @@
+server:
+  port: ${SERVER_PORT:8080}
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:framework}
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/bgremover}
+    username: ${SPRING_DATASOURCE_USERNAME:bgadmin}
+    password: ${SPRING_DATASOURCE_PASSWORD:change_me}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  liquibase:
+    enabled: true
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  servlet:
+    multipart:
+      max-file-size: 130MB
+      max-request-size: 140MB
+  mail:
+    host: ${SPRING_MAIL_HOST:}
+    port: ${SPRING_MAIL_PORT:587}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    mail:
+      enabled: ${APP_MAIL_HEALTH_ENABLED:false}
+
+app:
+  jwt-secret: ${APP_JWT_SECRET:replace_with_a_very_long_random_secret_key_for_hs256_signing_123456}
+  jwt-expires-min: ${APP_JWT_EXPIRES_MIN:120}
+  allowed-origin: ${APP_ALLOWED_ORIGIN:http://localhost:5173}
+  google-client-id: ${APP_GOOGLE_CLIENT_ID:}
+  engine:
+    base-url: ${APP_ENGINE_BASE_URL:http://localhost:9000}
+    shared-token: ${APP_ENGINE_SHARED_TOKEN:replace_engine_token}
+  defaults:
+    user-tokens: ${APP_DEFAULT_USER_TOKENS:5}
+    token-cost-balanced: ${APP_TOKEN_COST_BALANCED:1}
+    token-cost-ultra: ${APP_TOKEN_COST_ULTRA:2}
+  storage:
+    enabled: ${APP_STORAGE_ENABLED:false}
+    provider: ${APP_STORAGE_PROVIDER:minio}
+    bucket: ${APP_STORAGE_BUCKET:backdroply-media}
+    region: ${APP_STORAGE_REGION:us-east-1}
+    endpoint: ${APP_STORAGE_ENDPOINT:}
+    access-key: ${APP_STORAGE_ACCESS_KEY:}
+    secret-key: ${APP_STORAGE_SECRET_KEY:}
+    path-style: ${APP_STORAGE_PATH_STYLE:true}
+    public-base-url: ${APP_STORAGE_PUBLIC_BASE_URL:}
+    sse-enabled: ${APP_STORAGE_SSE_ENABLED:false}
+    sse-mode: ${APP_STORAGE_SSE_MODE:AES256}
+    sse-kms-key-id: ${APP_STORAGE_SSE_KMS_KEY_ID:}
+  privacy:
+    deletion-pepper: ${APP_PRIVACY_DELETION_PEPPER:change_me_deletion_pepper}
+  mail:
+    from: ${APP_MAIL_FROM:no-reply@backdroply.local}
+  payment:
+    webhook-secret: ${APP_PAYMENT_WEBHOOK_SECRET:replace_webhook_secret}
+    webhook-tolerance-sec: ${APP_PAYMENT_WEBHOOK_TOLERANCE_SEC:300}
+    provider-name: ${APP_PAYMENT_PROVIDER_NAME:iyzico}
+    provider-base-url: ${APP_PAYMENT_PROVIDER_BASE_URL:https://sandbox-api.iyzipay.com}
+    provider-api-key: ${APP_PAYMENT_PROVIDER_API_KEY:}
+    provider-secret-key: ${APP_PAYMENT_PROVIDER_SECRET_KEY:}
+    webhook-log-retention-days: ${APP_PAYMENT_WEBHOOK_LOG_RETENTION_DAYS:45}
+    webhook-log-prune-cron: ${APP_PAYMENT_WEBHOOK_LOG_PRUNE_CRON:0 15 * * * *}
+  auth:
+    cookie-secure: ${APP_AUTH_COOKIE_SECURE:true}
+    cookie-secure-auto: ${APP_AUTH_COOKIE_SECURE_AUTO:true}
+    cookie-same-site: ${APP_AUTH_COOKIE_SAME_SITE:Lax}
+    cookie-domain: ${APP_AUTH_COOKIE_DOMAIN:}
+  rate-limit:
+    auth-per-minute: ${APP_RATE_LIMIT_AUTH_PER_MINUTE:24}
+    process-per-minute: ${APP_RATE_LIMIT_PROCESS_PER_MINUTE:16}
+    frame-extract-per-minute: ${APP_RATE_LIMIT_FRAME_EXTRACT_PER_MINUTE:36}
+    webhook-per-minute: ${APP_RATE_LIMIT_WEBHOOK_PER_MINUTE:120}
+  upload:
+    max-image-mb: ${APP_UPLOAD_MAX_IMAGE_MB:15}
+    max-video-mb: ${APP_UPLOAD_MAX_VIDEO_MB:120}
+    sniff-bytes: ${APP_UPLOAD_SNIFF_BYTES:4096}
+    strict-magic: ${APP_UPLOAD_STRICT_MAGIC:true}

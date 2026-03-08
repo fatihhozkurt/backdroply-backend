@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:bgremover_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  liquibase:
+    enabled: false
+
+app:
+  jwt-secret: test_jwt_secret_very_long_1234567890
+  jwt-expires-min: 60
+  allowed-origin: http://localhost:5173
+  google-client-id: test-client-id
+  engine:
+    base-url: http://localhost:9000
+    shared-token: test_engine_token
+  defaults:
+    user-tokens: 5
+    token-cost-balanced: 1
+    token-cost-ultra: 2
