@@ -22,6 +22,7 @@
     <aws.sdk.version>2.42.8</aws.sdk.version>
     <jackson.version>2.21.1</jackson.version>
     <jackson.annotations.version>2.21</jackson.annotations.version>
+    <commons.lang3.version>3.20.0</commons.lang3.version>
   </properties>
 
   <dependencies>
@@ -72,6 +73,11 @@
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-annotations</artifactId>
       <version>${jackson.annotations.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-lang3</artifactId>
+      <version>${commons.lang3.version}</version>
     </dependency>
     <dependency>
       <groupId>org.liquibase</groupId>
