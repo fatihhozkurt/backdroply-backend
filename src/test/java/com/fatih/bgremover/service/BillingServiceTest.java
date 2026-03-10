@@ -20,6 +20,7 @@ import com.fatih.bgremover.repo.WebhookEventLogRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.crypto.Mac;
@@ -55,6 +56,9 @@ class BillingServiceTest {
         AppProperties.Payment payment = new AppProperties.Payment();
         payment.setWebhookSecret("test_webhook_secret_123");
         payment.setWebhookToleranceSec(300);
+        payment.setProviderBaseUrl("https://sandbox-api.iyzipay.com");
+        payment.setProviderApiKey("sandbox_api_key");
+        payment.setProviderSecretKey("sandbox_secret_key");
         appProperties.setPayment(payment);
         AppProperties.Mail mail = new AppProperties.Mail();
         mail.setFrom("no-reply@test.local");
@@ -67,6 +71,46 @@ class BillingServiceTest {
             mailSender,
             new ObjectMapper()
         );
+    }
+
+    @Test
+    void createIntent_returnsPendingRequestAndCheckoutUrl_whenProviderConfigured() {
+        UserAccount user = new UserAccount();
+        ReflectionTestUtils.setField(user, "id", 27L);
+        user.setTokenBalance(5);
+
+        when(purchaseRequestRepository.save(any(PurchaseRequest.class))).thenAnswer(invocation -> {
+            PurchaseRequest req = invocation.getArgument(0);
+            ReflectionTestUtils.setField(req, "id", 901L);
+            if (req.getProviderReference() == null || req.getProviderReference().isBlank()) {
+                req.setProviderReference("cc_27_" + UUID.randomUUID().toString().replace("-", ""));
+            }
+            return req;
+        });
+
+        BillingService.PurchaseIntentResult result = billingService.createIntent(user, "starter_30");
+
+        assertEquals(901L, result.requestId());
+        assertEquals(5, result.currentTokens());
+        org.junit.jupiter.api.Assertions.assertTrue(result.checkoutUrl().contains("providerReference=cc_27_"));
+    }
+
+    @Test
+    void createIntent_rejectsWhenProviderSecretsMissing() {
+        appProperties.getPayment().setProviderApiKey("");
+        appProperties.getPayment().setProviderSecretKey("");
+        appProperties.getPayment().setWebhookSecret("replace_webhook_secret");
+
+        UserAccount user = new UserAccount();
+        ReflectionTestUtils.setField(user, "id", 33L);
+        user.setTokenBalance(2);
+
+        ResponseStatusException ex = assertThrows(
+            ResponseStatusException.class,
+            () -> billingService.createIntent(user, "starter_30")
+        );
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatusCode());
     }
 
     @Test
@@ -136,6 +180,21 @@ class BillingServiceTest {
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verify(userService, never()).addTokens(any(), anyInt());
+    }
+
+    @Test
+    void handleWebhook_timestampOutsideTolerance_rejects() throws Exception {
+        String payload = "{\"eventId\":\"evt_old\",\"providerReference\":\"pr_old\",\"status\":\"paid\"}";
+        long oldTs = Instant.now().minusSeconds(3600).getEpochSecond();
+        String sig = "v1=" + sign(oldTs + "." + payload, appProperties.getPayment().getWebhookSecret());
+
+        ResponseStatusException ex = assertThrows(
+            ResponseStatusException.class,
+            () -> billingService.handleWebhook(payload, sig, String.valueOf(oldTs))
+        );
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
         verify(userService, never()).addTokens(any(), anyInt());
     }
 

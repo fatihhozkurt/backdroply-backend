@@ -56,3 +56,14 @@ mvn test
 - `APP_ENGINE_BASE_URL`
 - `APP_ENGINE_SHARED_TOKEN`
 - `APP_STORAGE_ENABLED` and storage credentials when enabled
+- `APP_STRICT_STARTUP` (`true` in deploy environments for fail-fast config validation)
+
+## Strict Startup Gate (Production)
+
+When `APP_STRICT_STARTUP=true`, backend refuses to start if critical config is unsafe/missing:
+
+- Weak or placeholder JWT secret
+- Non-HTTPS or localhost allowed origins
+- Missing/placeholder Google client id
+- Weak engine shared token
+- Missing payment keys/webhook secret or non-HTTPS payment base URL

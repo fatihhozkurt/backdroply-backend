@@ -8,6 +8,7 @@ public class AppProperties {
     private int jwtExpiresMin;
     private String allowedOrigin;
     private String googleClientId;
+    private boolean strictStartup;
     private Engine engine = new Engine();
     private Defaults defaults = new Defaults();
     private Storage storage = new Storage();
@@ -427,6 +428,14 @@ public class AppProperties {
 
     public void setGoogleClientId(String googleClientId) {
         this.googleClientId = googleClientId;
+    }
+
+    public boolean isStrictStartup() {
+        return strictStartup;
+    }
+
+    public void setStrictStartup(boolean strictStartup) {
+        this.strictStartup = strictStartup;
     }
 
     public Engine getEngine() {
