@@ -30,6 +30,7 @@ public class StartupConfigValidator implements ApplicationRunner {
         validateGoogleClientId(violations);
         validateEngineSharedToken(violations);
         validatePayment(violations);
+        validateStorage(violations);
 
         if (!violations.isEmpty()) {
             StringBuilder message = new StringBuilder("Strict startup validation failed:");
@@ -101,6 +102,47 @@ public class StartupConfigValidator implements ApplicationRunner {
         }
         if (baseUrl.isBlank() || !baseUrl.startsWith("https://")) {
             violations.add("APP_PAYMENT_PROVIDER_BASE_URL must be HTTPS in strict mode.");
+        }
+    }
+
+    private void validateStorage(List<String> violations) {
+        AppProperties.Storage storage = appProperties.getStorage();
+        if (!storage.isEnabled()) {
+            return;
+        }
+        String provider = trim(storage.getProvider());
+        String bucket = trim(storage.getBucket());
+        String region = trim(storage.getRegion());
+        String endpoint = trim(storage.getEndpoint());
+        String accessKey = trim(storage.getAccessKey());
+        String secretKey = trim(storage.getSecretKey());
+        String publicBaseUrl = trim(storage.getPublicBaseUrl());
+        String sseMode = trim(storage.getSseMode());
+        String sseKmsKeyId = trim(storage.getSseKmsKeyId());
+
+        if (provider.isBlank() || looksLikePlaceholder(provider)) {
+            violations.add("APP_STORAGE_PROVIDER must be set when storage is enabled.");
+        }
+        if (bucket.isBlank() || looksLikePlaceholder(bucket)) {
+            violations.add("APP_STORAGE_BUCKET must be set when storage is enabled.");
+        }
+        if (region.isBlank() || looksLikePlaceholder(region)) {
+            violations.add("APP_STORAGE_REGION must be set when storage is enabled.");
+        }
+        if (endpoint.isBlank() || looksLikePlaceholder(endpoint) || !endpoint.startsWith("https://")) {
+            violations.add("APP_STORAGE_ENDPOINT must be HTTPS and non-placeholder in strict mode.");
+        }
+        if (accessKey.isBlank() || looksLikePlaceholder(accessKey)) {
+            violations.add("APP_STORAGE_ACCESS_KEY must be non-placeholder when storage is enabled.");
+        }
+        if (secretKey.isBlank() || looksLikePlaceholder(secretKey)) {
+            violations.add("APP_STORAGE_SECRET_KEY must be non-placeholder when storage is enabled.");
+        }
+        if (!publicBaseUrl.isBlank() && !publicBaseUrl.startsWith("https://")) {
+            violations.add("APP_STORAGE_PUBLIC_BASE_URL must be HTTPS when set in strict mode.");
+        }
+        if (storage.isSseEnabled() && ("KMS".equalsIgnoreCase(sseMode) || "AWS_KMS".equalsIgnoreCase(sseMode)) && sseKmsKeyId.isBlank()) {
+            violations.add("APP_STORAGE_SSE_KMS_KEY_ID is required when SSE mode is KMS.");
         }
     }
 

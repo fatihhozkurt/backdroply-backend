@@ -58,6 +58,29 @@ class UploadSecurityServiceTest {
     }
 
     @Test
+    void validateVideo_allowsGenericBinaryMimeWhenMagicIsValid() {
+        byte[] mp4 = new byte[] {
+            0x00, 0x00, 0x00, 0x18,
+            0x66, 0x74, 0x79, 0x70,
+            0x69, 0x73, 0x6F, 0x6D
+        };
+        MockMultipartFile file = new MockMultipartFile("file", "ok.mp4", "application/octet-stream", mp4);
+
+        assertDoesNotThrow(() -> uploadSecurityService.validateVideo(file));
+    }
+
+    @Test
+    void validateImage_allowsGenericBinaryMimeWhenMagicIsValid() {
+        byte[] png = new byte[] {
+            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D
+        };
+        MockMultipartFile file = new MockMultipartFile("file", "ok.png", "application/octet-stream", png);
+
+        assertDoesNotThrow(() -> uploadSecurityService.validateImage(file));
+    }
+
+    @Test
     void validateVideo_rejectsImageMime() {
         byte[] mp4 = new byte[] {
             0x00, 0x00, 0x00, 0x18,

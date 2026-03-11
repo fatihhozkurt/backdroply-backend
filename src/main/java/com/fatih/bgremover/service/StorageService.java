@@ -4,6 +4,8 @@ import com.fatih.bgremover.config.AppProperties;
 import jakarta.annotation.PreDestroy;
 import java.net.URI;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -13,14 +15,17 @@ import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.CreateBucketRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.HeadBucketRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 
 @Service
 public class StorageService {
+    private static final Logger log = LoggerFactory.getLogger(StorageService.class);
     public record UploadResult(String objectKey, long objectSize) {}
 
     private final AppProperties appProperties;
@@ -28,7 +33,15 @@ public class StorageService {
 
     public StorageService(AppProperties appProperties) {
         this.appProperties = appProperties;
-        this.s3Client = appProperties.getStorage().isEnabled() ? buildClient() : null;
+        if (!appProperties.getStorage().isEnabled()) {
+            this.s3Client = null;
+            return;
+        }
+        S3Client client = buildClient();
+        if (appProperties.getStorage().isAutoCreateBucket()) {
+            ensureBucketExists(client);
+        }
+        this.s3Client = client;
     }
 
     public boolean isEnabled() {
@@ -52,6 +65,7 @@ public class StorageService {
             s3Client.putObject(reqBuilder.build(), RequestBody.fromBytes(bytes));
             return new UploadResult(key, bytes.length);
         } catch (S3Exception ex) {
+            log.error("Storage upload failed. bucket={} key={} status={}", appProperties.getStorage().getBucket(), key, ex.statusCode(), ex);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Object storage upload failed.");
         }
     }
@@ -154,5 +168,31 @@ public class StorageService {
             return;
         }
         reqBuilder.serverSideEncryption(ServerSideEncryption.AES256);
+    }
+
+    private void ensureBucketExists(S3Client client) {
+        String bucket = appProperties.getStorage().getBucket();
+        if (bucket == null || bucket.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Object storage bucket is missing.");
+        }
+        try {
+            client.headBucket(HeadBucketRequest.builder().bucket(bucket).build());
+            return;
+        } catch (S3Exception ex) {
+            if (ex.statusCode() != 404) {
+                log.error("Storage bucket check failed. bucket={} status={}", bucket, ex.statusCode(), ex);
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Object storage bucket check failed.");
+            }
+        }
+        try {
+            client.createBucket(CreateBucketRequest.builder().bucket(bucket).build());
+            log.info("Created missing object storage bucket: {}", bucket);
+        } catch (S3Exception ex) {
+            if (ex.statusCode() == 409) {
+                return;
+            }
+            log.error("Storage bucket creation failed. bucket={} status={}", bucket, ex.statusCode(), ex);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Object storage bucket creation failed.");
+        }
     }
 }

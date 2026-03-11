@@ -5,6 +5,7 @@ import com.fatih.bgremover.service.EngineClient;
 import com.fatih.bgremover.service.MediaService;
 import com.fatih.bgremover.service.UserService;
 import java.util.List;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -14,7 +15,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -111,7 +111,7 @@ public class MediaController {
     }
 
     @GetMapping("/jobs/{jobId}/download")
-    public ResponseEntity<StreamingResponseBody> download(Authentication authentication, @PathVariable Long jobId) {
+    public ResponseEntity<InputStreamResource> download(Authentication authentication, @PathVariable Long jobId) {
         CurrentUser principal = userService.currentPrincipal(authentication);
         var user = userService.requireUser(principal.getUserId());
         MediaService.DownloadResult payload = mediaService.downloadByJob(user, jobId);
@@ -123,11 +123,7 @@ public class MediaController {
         if (payload.contentLength() > 0) {
             headers.setContentLength(payload.contentLength());
         }
-        StreamingResponseBody body = outputStream -> {
-            try (var in = payload.stream()) {
-                in.transferTo(outputStream);
-            }
-        };
+        InputStreamResource body = new InputStreamResource(payload.stream());
         return ResponseEntity.ok().headers(headers).body(body);
     }
 

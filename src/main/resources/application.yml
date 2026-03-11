@@ -49,6 +49,7 @@ app:
   engine:
     base-url: ${APP_ENGINE_BASE_URL:http://localhost:9000}
     shared-token: ${APP_ENGINE_SHARED_TOKEN:replace_engine_token}
+    process-timeout-sec: ${APP_ENGINE_PROCESS_TIMEOUT_SEC:900}
   defaults:
     user-tokens: ${APP_DEFAULT_USER_TOKENS:5}
     token-cost-balanced: ${APP_TOKEN_COST_BALANCED:1}
@@ -62,6 +63,7 @@ app:
     access-key: ${APP_STORAGE_ACCESS_KEY:}
     secret-key: ${APP_STORAGE_SECRET_KEY:}
     path-style: ${APP_STORAGE_PATH_STYLE:true}
+    auto-create-bucket: ${APP_STORAGE_AUTO_CREATE_BUCKET:true}
     public-base-url: ${APP_STORAGE_PUBLIC_BASE_URL:}
     sse-enabled: ${APP_STORAGE_SSE_ENABLED:false}
     sse-mode: ${APP_STORAGE_SSE_MODE:AES256}

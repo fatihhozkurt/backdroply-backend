@@ -34,17 +34,19 @@ public class EngineClient {
 
     private static final Pattern CONTENT_DISPOSITION_FILENAME =
         Pattern.compile("filename\\*?=(?:UTF-8''|\\\")?([^\\\";]+)");
-    private static final Duration ENGINE_PROCESS_TIMEOUT = Duration.ofMinutes(6);
     private static final Duration ENGINE_FRAME_TIMEOUT = Duration.ofSeconds(45);
 
     private final AppProperties appProperties;
     private final WebClient webClient;
     private final HttpClient downloadHttpClient;
+    private final Duration engineProcessTimeout;
 
     public EngineClient(AppProperties appProperties) {
         this.appProperties = appProperties;
         this.webClient = WebClient.builder().baseUrl(appProperties.getEngine().getBaseUrl()).build();
         this.downloadHttpClient = HttpClient.newBuilder().build();
+        int timeoutSec = Math.max(60, appProperties.getEngine().getProcessTimeoutSec());
+        this.engineProcessTimeout = Duration.ofSeconds(timeoutSec);
     }
 
     public EngineProcessResult processImage(
@@ -109,7 +111,7 @@ public class EngineClient {
             .body(BodyInserters.fromMultipartData(builder.build()))
             .retrieve()
             .bodyToMono(Map.class)
-            .timeout(ENGINE_PROCESS_TIMEOUT)
+            .timeout(engineProcessTimeout)
             .onErrorMap(WebClientResponseException.class, this::mapEngineError)
             .onErrorMap(
                 ex -> !(ex instanceof ResponseStatusException),

@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class UploadSecurityService {
     private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
     private static final Set<String> VIDEO_TYPES = Set.of("video/mp4", "video/webm", "video/quicktime", "video/x-matroska");
+    private static final Set<String> GENERIC_BINARY_TYPES = Set.of("application/octet-stream", "binary/octet-stream");
     private static final Pattern SCRIPT_PATTERN = Pattern.compile(
         "(<script|<\\?php|powershell|cmd\\.exe|/bin/sh|eval\\(|base64_decode|onerror=)",
         Pattern.CASE_INSENSITIVE
@@ -61,7 +62,7 @@ public class UploadSecurityService {
 
     private void validateContentType(MultipartFile file, boolean image) {
         String contentType = normalize(file.getContentType());
-        if (contentType.isBlank()) {
+        if (contentType.isBlank() || GENERIC_BINARY_TYPES.contains(contentType)) {
             return;
         }
         if (image) {

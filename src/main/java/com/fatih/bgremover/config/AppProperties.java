@@ -22,6 +22,7 @@ public class AppProperties {
     public static class Engine {
         private String baseUrl;
         private String sharedToken;
+        private int processTimeoutSec = 900;
 
         public String getBaseUrl() {
             return baseUrl;
@@ -37,6 +38,14 @@ public class AppProperties {
 
         public void setSharedToken(String sharedToken) {
             this.sharedToken = sharedToken;
+        }
+
+        public int getProcessTimeoutSec() {
+            return processTimeoutSec;
+        }
+
+        public void setProcessTimeoutSec(int processTimeoutSec) {
+            this.processTimeoutSec = processTimeoutSec;
         }
     }
 
@@ -80,6 +89,7 @@ public class AppProperties {
         private String accessKey;
         private String secretKey;
         private boolean pathStyle;
+        private boolean autoCreateBucket = true;
         private String publicBaseUrl;
         private boolean sseEnabled;
         private String sseMode = "AES256";
@@ -147,6 +157,14 @@ public class AppProperties {
 
         public void setPathStyle(boolean pathStyle) {
             this.pathStyle = pathStyle;
+        }
+
+        public boolean isAutoCreateBucket() {
+            return autoCreateBucket;
+        }
+
+        public void setAutoCreateBucket(boolean autoCreateBucket) {
+            this.autoCreateBucket = autoCreateBucket;
         }
 
         public String getPublicBaseUrl() {

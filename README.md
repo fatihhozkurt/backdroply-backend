@@ -55,7 +55,9 @@ mvn test
 - `APP_GOOGLE_CLIENT_ID`
 - `APP_ENGINE_BASE_URL`
 - `APP_ENGINE_SHARED_TOKEN`
+- `APP_ENGINE_PROCESS_TIMEOUT_SEC` (default: `900`)
 - `APP_STORAGE_ENABLED` and storage credentials when enabled
+- `APP_STORAGE_AUTO_CREATE_BUCKET` (default: `true`, auto-creates missing bucket in MinIO/S3-compatible setups)
 - `APP_STRICT_STARTUP` (`true` in deploy environments for fail-fast config validation)
 
 ## Strict Startup Gate (Production)

@@ -57,4 +57,30 @@ class StartupConfigValidatorTest {
         StartupConfigValidator validator = new StartupConfigValidator(props);
         assertDoesNotThrow(validator::validateStrictStartupConfig);
     }
+
+    @Test
+    void strictStartupEnabled_rejectsInsecureStorageConfigWhenEnabled() {
+        AppProperties props = new AppProperties();
+        props.setStrictStartup(true);
+        props.setJwtSecret("nY7x2mA4qK9pL5tS8uV0wX1yZ3rC6dEf9Gh2Jk4Lm");
+        props.setAllowedOrigin("https://app.backdroply.com");
+        props.setGoogleClientId("1234567890-abcdef.apps.googleusercontent.com");
+        props.getEngine().setSharedToken("9cf9b7fbc9ab47ea9f8a3e53afed2144");
+        props.getPayment().setProviderBaseUrl("https://api.iyzipay.com");
+        props.getPayment().setProviderApiKey("live_api_key_123456");
+        props.getPayment().setProviderSecretKey("live_secret_key_123456");
+        props.getPayment().setWebhookSecret("live_webhook_secret_123456789012");
+
+        props.getStorage().setEnabled(true);
+        props.getStorage().setProvider("minio");
+        props.getStorage().setBucket("backdroply-media");
+        props.getStorage().setRegion("us-east-1");
+        props.getStorage().setEndpoint("http://minio.internal");
+        props.getStorage().setAccessKey("minioadmin");
+        props.getStorage().setSecretKey("minioadmin");
+
+        StartupConfigValidator validator = new StartupConfigValidator(props);
+        IllegalStateException ex = assertThrows(IllegalStateException.class, validator::validateStrictStartupConfig);
+        assertTrue(ex.getMessage().contains("APP_STORAGE_ENDPOINT"));
+    }
 }
