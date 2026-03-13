@@ -46,9 +46,11 @@ public class SecurityConfig {
         csrfRepo.setCookieName("XSRF-TOKEN");
         csrfRepo.setHeaderName("X-XSRF-TOKEN");
         csrfRepo.setCookieCustomizer(cookie -> cookie.path("/"));
+        SpaCsrfTokenRequestHandler spaCsrfTokenRequestHandler = new SpaCsrfTokenRequestHandler();
         http
             .csrf(csrf -> csrf
                 .csrfTokenRepository(csrfRepo)
+                .csrfTokenRequestHandler(spaCsrfTokenRequestHandler)
                 .ignoringRequestMatchers(
                     "/api/v1/billing/webhook",
                     "/actuator/**",
