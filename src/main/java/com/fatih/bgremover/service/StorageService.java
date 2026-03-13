@@ -56,6 +56,21 @@ public class StorageService {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Object storage client is unavailable.");
         }
         String key = "users/" + userId + "/jobs/" + jobId + "/" + safeOutputName(outputName);
+        return putBytes(key, mimeType, bytes);
+    }
+
+    public UploadResult uploadInput(Long userId, Long jobId, String inputName, String mimeType, byte[] bytes) {
+        if (!isEnabled()) {
+            return null;
+        }
+        if (s3Client == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Object storage client is unavailable.");
+        }
+        String key = "users/" + userId + "/jobs/" + jobId + "/input/" + safeOutputName(inputName);
+        return putBytes(key, mimeType, bytes);
+    }
+
+    private UploadResult putBytes(String key, String mimeType, byte[] bytes) {
         try {
             PutObjectRequest.Builder reqBuilder = PutObjectRequest.builder()
                 .bucket(appProperties.getStorage().getBucket())

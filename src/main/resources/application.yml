@@ -30,6 +30,18 @@ spring:
     properties:
       mail.smtp.auth: true
       mail.smtp.starttls.enable: true
+  rabbitmq:
+    host: ${SPRING_RABBITMQ_HOST:localhost}
+    port: ${SPRING_RABBITMQ_PORT:5672}
+    username: ${SPRING_RABBITMQ_USERNAME:guest}
+    password: ${SPRING_RABBITMQ_PASSWORD:guest}
+    virtual-host: ${SPRING_RABBITMQ_VIRTUAL_HOST:/}
+    listener:
+      simple:
+        prefetch: ${APP_QUEUE_PREFETCH:1}
+        concurrency: ${APP_QUEUE_CONSUMERS:2}
+        max-concurrency: ${APP_QUEUE_CONSUMERS:2}
+        default-requeue-rejected: false
 
 management:
   endpoints:
@@ -50,10 +62,15 @@ app:
     base-url: ${APP_ENGINE_BASE_URL:http://localhost:9000}
     shared-token: ${APP_ENGINE_SHARED_TOKEN:replace_engine_token}
     process-timeout-sec: ${APP_ENGINE_PROCESS_TIMEOUT_SEC:900}
+    prewarm-on-startup: ${APP_ENGINE_PREWARM_ON_STARTUP:false}
+    prewarm-quality: ${APP_ENGINE_PREWARM_QUALITY:ultra}
   defaults:
     user-tokens: ${APP_DEFAULT_USER_TOKENS:5}
     token-cost-balanced: ${APP_TOKEN_COST_BALANCED:1}
     token-cost-ultra: ${APP_TOKEN_COST_ULTRA:2}
+    stale-job-refund-minutes: ${APP_STALE_JOB_REFUND_MINUTES:30}
+    max-in-flight-process-jobs: ${APP_MAX_IN_FLIGHT_PROCESS_JOBS:64}
+    in-flight-acquire-timeout-ms: ${APP_IN_FLIGHT_ACQUIRE_TIMEOUT_MS:250}
   storage:
     enabled: ${APP_STORAGE_ENABLED:false}
     provider: ${APP_STORAGE_PROVIDER:minio}
@@ -81,6 +98,33 @@ app:
     provider-secret-key: ${APP_PAYMENT_PROVIDER_SECRET_KEY:}
     webhook-log-retention-days: ${APP_PAYMENT_WEBHOOK_LOG_RETENTION_DAYS:45}
     webhook-log-prune-cron: ${APP_PAYMENT_WEBHOOK_LOG_PRUNE_CRON:0 15 * * * *}
+    starter-monthly:
+      code: ${APP_PLAN_STARTER_MONTHLY_CODE:starter_monthly}
+      label-tr: ${APP_PLAN_STARTER_MONTHLY_LABEL_TR:Başlangıç Aylık}
+      label-en: ${APP_PLAN_STARTER_MONTHLY_LABEL_EN:Starter Monthly}
+      tokens: ${APP_PLAN_STARTER_MONTHLY_TOKENS:120}
+      amount-try: ${APP_PLAN_STARTER_MONTHLY_PRICE_TRY:149.00}
+      duration-days: ${APP_PLAN_STARTER_MONTHLY_DURATION_DAYS:31}
+      watermark-free: ${APP_PLAN_STARTER_MONTHLY_WATERMARK_FREE:false}
+      popular: ${APP_PLAN_STARTER_MONTHLY_POPULAR:false}
+    pro-monthly:
+      code: ${APP_PLAN_PRO_MONTHLY_CODE:pro_monthly}
+      label-tr: ${APP_PLAN_PRO_MONTHLY_LABEL_TR:Pro Aylık}
+      label-en: ${APP_PLAN_PRO_MONTHLY_LABEL_EN:Pro Monthly}
+      tokens: ${APP_PLAN_PRO_MONTHLY_TOKENS:380}
+      amount-try: ${APP_PLAN_PRO_MONTHLY_PRICE_TRY:349.00}
+      duration-days: ${APP_PLAN_PRO_MONTHLY_DURATION_DAYS:31}
+      watermark-free: ${APP_PLAN_PRO_MONTHLY_WATERMARK_FREE:true}
+      popular: ${APP_PLAN_PRO_MONTHLY_POPULAR:true}
+    pro-yearly:
+      code: ${APP_PLAN_PRO_YEARLY_CODE:pro_yearly}
+      label-tr: ${APP_PLAN_PRO_YEARLY_LABEL_TR:Pro Yıllık}
+      label-en: ${APP_PLAN_PRO_YEARLY_LABEL_EN:Pro Yearly}
+      tokens: ${APP_PLAN_PRO_YEARLY_TOKENS:5000}
+      amount-try: ${APP_PLAN_PRO_YEARLY_PRICE_TRY:2990.00}
+      duration-days: ${APP_PLAN_PRO_YEARLY_DURATION_DAYS:365}
+      watermark-free: ${APP_PLAN_PRO_YEARLY_WATERMARK_FREE:true}
+      popular: ${APP_PLAN_PRO_YEARLY_POPULAR:false}
   auth:
     cookie-secure: ${APP_AUTH_COOKIE_SECURE:true}
     cookie-secure-auto: ${APP_AUTH_COOKIE_SECURE_AUTO:true}
@@ -89,10 +133,22 @@ app:
   rate-limit:
     auth-per-minute: ${APP_RATE_LIMIT_AUTH_PER_MINUTE:24}
     process-per-minute: ${APP_RATE_LIMIT_PROCESS_PER_MINUTE:16}
+    status-per-minute: ${APP_RATE_LIMIT_STATUS_PER_MINUTE:120}
     frame-extract-per-minute: ${APP_RATE_LIMIT_FRAME_EXTRACT_PER_MINUTE:36}
     webhook-per-minute: ${APP_RATE_LIMIT_WEBHOOK_PER_MINUTE:120}
+    trust-forwarded-for: ${APP_RATE_LIMIT_TRUST_FORWARDED_FOR:false}
   upload:
     max-image-mb: ${APP_UPLOAD_MAX_IMAGE_MB:15}
     max-video-mb: ${APP_UPLOAD_MAX_VIDEO_MB:120}
     sniff-bytes: ${APP_UPLOAD_SNIFF_BYTES:4096}
     strict-magic: ${APP_UPLOAD_STRICT_MAGIC:true}
+  queue:
+    enabled: ${APP_QUEUE_ENABLED:true}
+    name: ${APP_QUEUE_NAME:media.jobs.queue}
+    exchange: ${APP_QUEUE_EXCHANGE:media.jobs.exchange}
+    routing-key: ${APP_QUEUE_ROUTING_KEY:media.jobs.submit}
+    prefetch: ${APP_QUEUE_PREFETCH:1}
+    consumers: ${APP_QUEUE_CONSUMERS:2}
+    max-depth: ${APP_QUEUE_MAX_DEPTH:500}
+    eta-seconds-image: ${APP_QUEUE_ETA_SECONDS_IMAGE:12}
+    eta-seconds-video: ${APP_QUEUE_ETA_SECONDS_VIDEO:45}

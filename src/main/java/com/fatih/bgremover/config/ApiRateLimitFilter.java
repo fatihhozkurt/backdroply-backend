@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.Iterator;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -67,6 +68,12 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         if (path.equals("/api/v1/media/image") || path.equals("/api/v1/media/video")) {
             return appProperties.getRateLimit().getProcessPerMinute();
         }
+        if (path.startsWith("/api/v1/media/jobs/") && path.endsWith("/status")) {
+            return appProperties.getRateLimit().getStatusPerMinute();
+        }
+        if (path.equals("/api/v1/support/contact")) {
+            return appProperties.getRateLimit().getAuthPerMinute();
+        }
         if (path.startsWith("/api/v1/auth/")) {
             return appProperties.getRateLimit().getAuthPerMinute();
         }
@@ -86,6 +93,12 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         if (path.equals("/api/v1/media/video")) {
             return "process-video";
         }
+        if (path.startsWith("/api/v1/media/jobs/") && path.endsWith("/status")) {
+            return "job-status";
+        }
+        if (path.equals("/api/v1/support/contact")) {
+            return "support-contact";
+        }
         if (path.startsWith("/api/v1/auth/")) {
             return "auth";
         }
@@ -94,6 +107,12 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
 
     private boolean consume(String key, int limit) {
         long minute = Instant.now().getEpochSecond() / 60L;
+        if (counters.size() >= MAX_COUNTER_SIZE && !counters.containsKey(key)) {
+            cleanupIfNeeded(minute);
+            if (counters.size() >= MAX_COUNTER_SIZE && !counters.containsKey(key)) {
+                return false;
+            }
+        }
         Counter counter = counters.compute(key, (k, existing) -> {
             if (existing == null || existing.minuteEpoch() != minute) {
                 return new Counter(minute, new AtomicInteger(1));
@@ -109,15 +128,28 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         if (counters.size() < MAX_COUNTER_SIZE) {
             return;
         }
-        counters.entrySet().removeIf(entry -> entry.getValue().minuteEpoch() < minute - 2L);
+        counters.entrySet().removeIf(entry -> entry.getValue().minuteEpoch() < minute);
+        if (counters.size() <= MAX_COUNTER_SIZE) {
+            return;
+        }
+        int overflow = counters.size() - MAX_COUNTER_SIZE;
+        Iterator<String> keyIt = counters.keySet().iterator();
+        int removed = 0;
+        while (keyIt.hasNext() && removed < overflow) {
+            keyIt.next();
+            keyIt.remove();
+            removed++;
+        }
     }
 
     private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            String first = forwarded.split(",")[0].trim();
-            if (!first.isBlank()) {
-                return first;
+        if (appProperties.getRateLimit().isTrustForwardedFor()) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                String first = forwarded.split(",")[0].trim();
+                if (!first.isBlank()) {
+                    return first;
+                }
             }
         }
         String remoteAddr = request.getRemoteAddr();

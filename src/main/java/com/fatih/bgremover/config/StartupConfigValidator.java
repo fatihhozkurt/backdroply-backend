@@ -29,8 +29,10 @@ public class StartupConfigValidator implements ApplicationRunner {
         validateOrigins(violations);
         validateGoogleClientId(violations);
         validateEngineSharedToken(violations);
+        validateEnginePrewarmQuality(violations);
         validatePayment(violations);
         validateStorage(violations);
+        validateQueue(violations);
 
         if (!violations.isEmpty()) {
             StringBuilder message = new StringBuilder("Strict startup validation failed:");
@@ -81,6 +83,13 @@ public class StartupConfigValidator implements ApplicationRunner {
         String token = trim(appProperties.getEngine().getSharedToken());
         if (token.isBlank() || token.length() < 24 || looksLikePlaceholder(token)) {
             violations.add("APP_ENGINE_SHARED_TOKEN must be non-placeholder and at least 24 chars.");
+        }
+    }
+
+    private void validateEnginePrewarmQuality(List<String> violations) {
+        String quality = trim(appProperties.getEngine().getPrewarmQuality()).toLowerCase();
+        if (!quality.isBlank() && !"ultra".equals(quality) && !"balanced".equals(quality)) {
+            violations.add("APP_ENGINE_PREWARM_QUALITY must be 'ultra' or 'balanced' when set.");
         }
     }
 
@@ -143,6 +152,25 @@ public class StartupConfigValidator implements ApplicationRunner {
         }
         if (storage.isSseEnabled() && ("KMS".equalsIgnoreCase(sseMode) || "AWS_KMS".equalsIgnoreCase(sseMode)) && sseKmsKeyId.isBlank()) {
             violations.add("APP_STORAGE_SSE_KMS_KEY_ID is required when SSE mode is KMS.");
+        }
+    }
+
+    private void validateQueue(List<String> violations) {
+        AppProperties.Queue queue = appProperties.getQueue();
+        if (!queue.isEnabled()) {
+            return;
+        }
+        if (!appProperties.getStorage().isEnabled()) {
+            violations.add("APP_STORAGE_ENABLED must be true when APP_QUEUE_ENABLED=true.");
+        }
+        if (trim(queue.getName()).isBlank()) {
+            violations.add("APP_QUEUE_NAME is required when queue mode is enabled.");
+        }
+        if (trim(queue.getExchange()).isBlank()) {
+            violations.add("APP_QUEUE_EXCHANGE is required when queue mode is enabled.");
+        }
+        if (trim(queue.getRoutingKey()).isBlank()) {
+            violations.add("APP_QUEUE_ROUTING_KEY is required when queue mode is enabled.");
         }
     }
 

@@ -3,6 +3,7 @@ package com.fatih.bgremover.service;
 import com.fatih.bgremover.config.CurrentUser;
 import com.fatih.bgremover.domain.UserAccount;
 import com.fatih.bgremover.repo.UserAccountRepository;
+import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -42,5 +43,29 @@ public class UserService {
     public void addTokens(UserAccount user, int amount) {
         userAccountRepository.addTokens(user.getId(), amount);
         user.setTokenBalance(user.getTokenBalance() + amount);
+    }
+
+    @Transactional
+    public void addTokensByUserId(Long userId, int amount) {
+        if (amount <= 0) {
+            return;
+        }
+        userAccountRepository.addTokens(userId, amount);
+    }
+
+    @Transactional
+    public void extendProAccess(UserAccount user, int durationDays) {
+        if (durationDays <= 0) {
+            return;
+        }
+        Instant base = user.getProUntil() != null && user.getProUntil().isAfter(Instant.now())
+            ? user.getProUntil()
+            : Instant.now();
+        user.setProUntil(base.plusSeconds((long) durationDays * 24L * 60L * 60L));
+        userAccountRepository.save(user);
+    }
+
+    public boolean hasProAccess(UserAccount user) {
+        return user.getProUntil() != null && user.getProUntil().isAfter(Instant.now());
     }
 }

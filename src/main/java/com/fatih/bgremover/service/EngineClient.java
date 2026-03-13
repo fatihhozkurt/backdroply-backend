@@ -35,6 +35,7 @@ public class EngineClient {
     private static final Pattern CONTENT_DISPOSITION_FILENAME =
         Pattern.compile("filename\\*?=(?:UTF-8''|\\\")?([^\\\";]+)");
     private static final Duration ENGINE_FRAME_TIMEOUT = Duration.ofSeconds(45);
+    private static final Duration ENGINE_PREWARM_TIMEOUT = Duration.ofMinutes(3);
 
     private final AppProperties appProperties;
     private final WebClient webClient;
@@ -54,9 +55,10 @@ public class EngineClient {
         String quality,
         String bgColor,
         String keepMaskDataUrl,
-        String eraseMaskDataUrl
+        String eraseMaskDataUrl,
+        boolean watermarkEnabled
     ) {
-        return process("/v1/process/image", file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl);
+        return process("/v1/process/image", file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, watermarkEnabled);
     }
 
     public EngineProcessResult processVideo(
@@ -64,9 +66,10 @@ public class EngineClient {
         String quality,
         String bgColor,
         String keepMaskDataUrl,
-        String eraseMaskDataUrl
+        String eraseMaskDataUrl,
+        boolean watermarkEnabled
     ) {
-        return process("/v1/process/video", file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl);
+        return process("/v1/process/video", file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, watermarkEnabled);
     }
 
     private EngineProcessResult process(
@@ -75,11 +78,13 @@ public class EngineClient {
         String quality,
         String bgColor,
         String keepMaskDataUrl,
-        String eraseMaskDataUrl
+        String eraseMaskDataUrl,
+        boolean watermarkEnabled
     ) {
         MultipartBodyBuilder builder = new MultipartBodyBuilder();
         builder.part("quality", quality == null ? "ultra" : quality);
         builder.part("bg_color", bgColor == null ? "transparent" : bgColor);
+        builder.part("watermark_enabled", String.valueOf(watermarkEnabled));
         if (keepMaskDataUrl != null && !keepMaskDataUrl.isBlank()) {
             builder.part("keep_mask_data_url", keepMaskDataUrl);
         }
@@ -177,6 +182,22 @@ public class EngineClient {
             Integer.parseInt(String.valueOf(response.get("width"))),
             Integer.parseInt(String.valueOf(response.get("height")))
         );
+    }
+
+    public void prewarm(String quality) {
+        String normalized = "balanced".equalsIgnoreCase(quality) ? "balanced" : "ultra";
+        webClient.post()
+            .uri(uriBuilder -> uriBuilder.path("/v1/prewarm").queryParam("quality", normalized).build())
+            .header("X-Engine-Token", appProperties.getEngine().getSharedToken())
+            .retrieve()
+            .bodyToMono(Void.class)
+            .timeout(ENGINE_PREWARM_TIMEOUT)
+            .onErrorMap(WebClientResponseException.class, this::mapEngineError)
+            .onErrorMap(
+                ex -> !(ex instanceof ResponseStatusException),
+                ex -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Engine prewarm failed: " + ex.getMessage())
+            )
+            .block();
     }
 
     public DownloadPayload downloadJob(String engineJobId) {

@@ -1,9 +1,12 @@
 package com.fatih.bgremover.api;
 
+import com.fatih.bgremover.config.AppProperties;
 import com.fatih.bgremover.config.CurrentUser;
 import com.fatih.bgremover.service.BillingService;
 import com.fatih.bgremover.service.UserService;
 import jakarta.validation.constraints.NotBlank;
+import java.math.BigDecimal;
+import java.util.List;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -14,14 +17,54 @@ import org.springframework.web.bind.annotation.*;
 public class BillingController {
     public record PurchaseIntentRequest(@NotBlank String packCode) {}
     public record PurchaseIntentResponse(Long requestId, String checkoutUrl, int tokenBalance, String note) {}
+    public record PlanItemResponse(
+        String code,
+        String labelTr,
+        String labelEn,
+        int tokens,
+        BigDecimal amountTry,
+        int durationDays,
+        boolean watermarkFree,
+        boolean popular
+    ) {}
+    public record CatalogResponse(
+        int defaultUserTokens,
+        int tokenCostBalanced,
+        int tokenCostUltra,
+        List<PlanItemResponse> plans
+    ) {}
     public record WebhookResponse(String status) {}
 
     private final BillingService billingService;
     private final UserService userService;
+    private final AppProperties appProperties;
 
-    public BillingController(BillingService billingService, UserService userService) {
+    public BillingController(BillingService billingService, UserService userService, AppProperties appProperties) {
         this.billingService = billingService;
         this.userService = userService;
+        this.appProperties = appProperties;
+    }
+
+    @GetMapping("/catalog")
+    public CatalogResponse catalog() {
+        List<PlanItemResponse> plans = billingService.catalog().stream()
+            .map(plan -> new PlanItemResponse(
+                plan.code(),
+                plan.labelTr(),
+                plan.labelEn(),
+                plan.tokens(),
+                plan.amountTry(),
+                plan.durationDays(),
+                plan.watermarkFree(),
+                plan.popular()
+            ))
+            .toList();
+        return new CatalogResponse(
+            appProperties.getDefaults().getUserTokens(),
+            appProperties.getDefaults().getTokenCostBalanced(),
+            appProperties.getDefaults().getTokenCostUltra(),
+            plans
+        );
     }
 
     @PostMapping("/purchase-intent")
@@ -33,7 +76,7 @@ public class BillingController {
             result.requestId(),
             result.checkoutUrl(),
             result.currentTokens(),
-            "Turkiye'de resmi fatura icin sirket kurulumu gerekir. Bu surumde odeme dekontu maili gonderilir."
+            "Plan odemesi onaylandiginda tokenlar yuklenir. Sirket kurulumu yoksa resmi e-fatura degil bilgilendirme dekontu gonderilir."
         );
     }
 

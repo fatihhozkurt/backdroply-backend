@@ -22,3 +22,5 @@ app:
     user-tokens: 5
     token-cost-balanced: 1
     token-cost-ultra: 2
+  queue:
+    enabled: false

@@ -53,6 +53,7 @@ class StartupConfigValidatorTest {
         props.getPayment().setProviderApiKey("live_api_key_123456");
         props.getPayment().setProviderSecretKey("live_secret_key_123456");
         props.getPayment().setWebhookSecret("live_webhook_secret_123456789012");
+        props.getQueue().setEnabled(false);
 
         StartupConfigValidator validator = new StartupConfigValidator(props);
         assertDoesNotThrow(validator::validateStrictStartupConfig);

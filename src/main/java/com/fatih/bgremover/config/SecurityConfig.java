@@ -53,7 +53,8 @@ public class SecurityConfig {
                     "/api/v1/billing/webhook",
                     "/actuator/**",
                     "/api/v1/auth/google",
-                    "/api/v1/auth/google/mobile"
+                    "/api/v1/auth/google/mobile",
+                    "/api/v1/support/contact"
                 )
                 .ignoringRequestMatchers(new RequestHeaderRequestMatcher(HttpHeaders.AUTHORIZATION))
             )
@@ -78,7 +79,10 @@ public class SecurityConfig {
                     "/api/v1/auth/google/mobile",
                     "/api/v1/auth/csrf",
                     "/api/v1/auth/logout",
-                    "/api/v1/billing/webhook"
+                    "/api/v1/billing/catalog",
+                    "/api/v1/billing/webhook",
+                    "/api/v1/support/public-info",
+                    "/api/v1/support/contact"
                 ).permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                 .anyRequest().authenticated()

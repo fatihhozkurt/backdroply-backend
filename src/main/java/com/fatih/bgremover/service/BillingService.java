@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,7 +38,16 @@ import org.springframework.web.server.ResponseStatusException;
 public class BillingService {
     private static final Logger log = LoggerFactory.getLogger(BillingService.class);
 
-    public record Pack(String code, int tokens, BigDecimal amountTry) {}
+    public record Pack(
+        String code,
+        String labelTr,
+        String labelEn,
+        int tokens,
+        BigDecimal amountTry,
+        int durationDays,
+        boolean watermarkFree,
+        boolean popular
+    ) {}
     public record PurchaseIntentResult(Long requestId, String checkoutUrl, int currentTokens) {}
 
     private final AppProperties appProperties;
@@ -64,13 +74,19 @@ public class BillingService {
         this.objectMapper = objectMapper;
     }
 
+    public List<Pack> catalog() {
+        return List.of(
+            toPack(appProperties.getPayment().getStarterMonthly()),
+            toPack(appProperties.getPayment().getProMonthly()),
+            toPack(appProperties.getPayment().getProYearly())
+        );
+    }
+
     public Pack resolvePack(String code) {
-        return switch (code) {
-            case "starter_30" -> new Pack("starter_30", 30, new BigDecimal("89.00"));
-            case "pro_80" -> new Pack("pro_80", 80, new BigDecimal("199.00"));
-            case "studio_200" -> new Pack("studio_200", 200, new BigDecimal("399.00"));
-            default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown pack code.");
-        };
+        return catalog().stream()
+            .filter(pack -> pack.code().equalsIgnoreCase(code))
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown pack code."));
     }
 
     @Transactional
@@ -125,7 +141,8 @@ public class BillingService {
 
         PurchaseRequest req = purchaseRequestRepository.findByProviderReference(providerRef)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Purchase not found."));
-        validateWebhookAgainstPurchase(payload, req);
+        boolean isPaidStatus = "paid".equals(status);
+        validateWebhookAgainstPurchase(payload, req, isPaidStatus);
 
         if (!"paid".equals(status)) {
             if (req.getStatus() == PurchaseStatus.PENDING) {
@@ -137,10 +154,21 @@ public class BillingService {
         if (req.getStatus() == PurchaseStatus.PAID) {
             return;
         }
+        int transitioned = purchaseRequestRepository.transitionStatusIfCurrent(
+            req.getId(),
+            PurchaseStatus.PENDING,
+            PurchaseStatus.PAID
+        );
+        if (transitioned == 0) {
+            return;
+        }
         req.setStatus(PurchaseStatus.PAID);
-        purchaseRequestRepository.save(req);
         UserAccount user = req.getUser();
         userService.addTokens(user, req.getTokenAmount());
+        Pack plan = resolvePackOrNull(req.getPackCode());
+        if (plan != null && plan.watermarkFree() && plan.durationDays() > 0) {
+            userService.extendProAccess(user, plan.durationDays());
+        }
         sendReceiptEmail(user, req);
     }
 
@@ -232,13 +260,19 @@ public class BillingService {
         }
     }
 
-    private void validateWebhookAgainstPurchase(JsonNode payload, PurchaseRequest req) {
+    private void validateWebhookAgainstPurchase(JsonNode payload, PurchaseRequest req, boolean requireFinancialClaims) {
         String currency = payload.path("currency").asText("");
+        if (requireFinancialClaims && currency.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "currency is required.");
+        }
         if (!currency.isBlank() && !"TRY".equalsIgnoreCase(currency)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Currency mismatch.");
         }
 
         String tokenAmountRaw = payload.path("tokenAmount").asText("");
+        if (requireFinancialClaims && tokenAmountRaw.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "tokenAmount is required.");
+        }
         if (!tokenAmountRaw.isBlank()) {
             int payloadTokenAmount = parsePositiveInt(tokenAmountRaw, "tokenAmount");
             if (payloadTokenAmount != req.getTokenAmount()) {
@@ -247,6 +281,9 @@ public class BillingService {
         }
 
         String amountTryRaw = payload.path("amountTry").asText("");
+        if (requireFinancialClaims && amountTryRaw.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "amountTry is required.");
+        }
         if (!amountTryRaw.isBlank()) {
             BigDecimal payloadAmount;
             try {
@@ -310,6 +347,36 @@ public class BillingService {
         if (missingCredentials || weakWebhookSecret) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Payment provider is not configured.");
         }
+    }
+
+    private Pack resolvePackOrNull(String code) {
+        return catalog().stream()
+            .filter(pack -> pack.code().equalsIgnoreCase(code))
+            .findFirst()
+            .orElse(null);
+    }
+
+    private Pack toPack(AppProperties.Payment.Plan plan) {
+        if (plan == null || plan.getCode() == null || plan.getCode().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Billing plan configuration is invalid.");
+        }
+        if (plan.getTokens() <= 0) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Billing plan token amount must be positive.");
+        }
+        BigDecimal amount = plan.getAmountTry() == null ? BigDecimal.ZERO : plan.getAmountTry().setScale(2, RoundingMode.HALF_UP);
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Billing plan amount must be positive.");
+        }
+        return new Pack(
+            plan.getCode().trim(),
+            plan.getLabelTr() == null ? plan.getCode() : plan.getLabelTr().trim(),
+            plan.getLabelEn() == null ? plan.getCode() : plan.getLabelEn().trim(),
+            plan.getTokens(),
+            amount,
+            Math.max(0, plan.getDurationDays()),
+            plan.isWatermarkFree(),
+            plan.isPopular()
+        );
     }
 
     private void sendReceiptEmail(UserAccount user, PurchaseRequest req) {

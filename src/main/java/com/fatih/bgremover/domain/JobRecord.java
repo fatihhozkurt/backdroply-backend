@@ -21,6 +21,15 @@ public class JobRecord {
     @Column(name = "input_name", nullable = false)
     private String inputName;
 
+    @Column(name = "input_mime")
+    private String inputMime;
+
+    @Column(name = "input_size")
+    private Long inputSize;
+
+    @Column(name = "input_object_key")
+    private String inputObjectKey;
+
     @Column(name = "output_name")
     private String outputName;
 
@@ -33,11 +42,32 @@ public class JobRecord {
     @Column(name = "object_size")
     private Long objectSize;
 
+    @Column(name = "bg_color", length = 40)
+    private String bgColor;
+
+    @Column(name = "keep_mask_data_url", columnDefinition = "TEXT")
+    private String keepMaskDataUrl;
+
+    @Column(name = "erase_mask_data_url", columnDefinition = "TEXT")
+    private String eraseMaskDataUrl;
+
     @Column(nullable = false, length = 16)
     private String quality;
 
     @Column(name = "token_cost", nullable = false)
     private int tokenCost;
+
+    @Column(name = "token_refunded", nullable = false)
+    private boolean tokenRefunded;
+
+    @Column(name = "token_committed", nullable = false)
+    private boolean tokenCommitted;
+
+    @Column(name = "watermark_applied", nullable = false)
+    private boolean watermarkApplied;
+
+    @Column(name = "attempt_count", nullable = false)
+    private int attemptCount;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
@@ -55,9 +85,25 @@ public class JobRecord {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt = Instant.now();
+
+    @Column(name = "started_at")
+    private Instant startedAt;
+
+    @Column(name = "finished_at")
+    private Instant finishedAt;
+
     @PrePersist
     void onCreate() {
-        createdAt = Instant.now();
+        Instant now = Instant.now();
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = Instant.now();
     }
 
     public Long getId() {
@@ -88,20 +134,36 @@ public class JobRecord {
         this.inputName = inputName;
     }
 
+    public String getInputMime() {
+        return inputMime;
+    }
+
+    public void setInputMime(String inputMime) {
+        this.inputMime = inputMime;
+    }
+
+    public Long getInputSize() {
+        return inputSize;
+    }
+
+    public void setInputSize(Long inputSize) {
+        this.inputSize = inputSize;
+    }
+
+    public String getInputObjectKey() {
+        return inputObjectKey;
+    }
+
+    public void setInputObjectKey(String inputObjectKey) {
+        this.inputObjectKey = inputObjectKey;
+    }
+
     public String getOutputName() {
         return outputName;
     }
 
     public void setOutputName(String outputName) {
         this.outputName = outputName;
-    }
-
-    public String getQuality() {
-        return quality;
-    }
-
-    public void setQuality(String quality) {
-        this.quality = quality;
     }
 
     public String getOutputMime() {
@@ -128,12 +190,76 @@ public class JobRecord {
         this.objectSize = objectSize;
     }
 
+    public String getBgColor() {
+        return bgColor;
+    }
+
+    public void setBgColor(String bgColor) {
+        this.bgColor = bgColor;
+    }
+
+    public String getKeepMaskDataUrl() {
+        return keepMaskDataUrl;
+    }
+
+    public void setKeepMaskDataUrl(String keepMaskDataUrl) {
+        this.keepMaskDataUrl = keepMaskDataUrl;
+    }
+
+    public String getEraseMaskDataUrl() {
+        return eraseMaskDataUrl;
+    }
+
+    public void setEraseMaskDataUrl(String eraseMaskDataUrl) {
+        this.eraseMaskDataUrl = eraseMaskDataUrl;
+    }
+
+    public String getQuality() {
+        return quality;
+    }
+
+    public void setQuality(String quality) {
+        this.quality = quality;
+    }
+
     public int getTokenCost() {
         return tokenCost;
     }
 
     public void setTokenCost(int tokenCost) {
         this.tokenCost = tokenCost;
+    }
+
+    public boolean isTokenRefunded() {
+        return tokenRefunded;
+    }
+
+    public void setTokenRefunded(boolean tokenRefunded) {
+        this.tokenRefunded = tokenRefunded;
+    }
+
+    public boolean isTokenCommitted() {
+        return tokenCommitted;
+    }
+
+    public void setTokenCommitted(boolean tokenCommitted) {
+        this.tokenCommitted = tokenCommitted;
+    }
+
+    public boolean isWatermarkApplied() {
+        return watermarkApplied;
+    }
+
+    public void setWatermarkApplied(boolean watermarkApplied) {
+        this.watermarkApplied = watermarkApplied;
+    }
+
+    public int getAttemptCount() {
+        return attemptCount;
+    }
+
+    public void setAttemptCount(int attemptCount) {
+        this.attemptCount = attemptCount;
     }
 
     public JobStatus getStatus() {
@@ -170,5 +296,25 @@ public class JobRecord {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+
+    public Instant getStartedAt() {
+        return startedAt;
+    }
+
+    public void setStartedAt(Instant startedAt) {
+        this.startedAt = startedAt;
+    }
+
+    public Instant getFinishedAt() {
+        return finishedAt;
+    }
+
+    public void setFinishedAt(Instant finishedAt) {
+        this.finishedAt = finishedAt;
     }
 }

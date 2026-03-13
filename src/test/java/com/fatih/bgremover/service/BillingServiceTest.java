@@ -88,7 +88,7 @@ class BillingServiceTest {
             return req;
         });
 
-        BillingService.PurchaseIntentResult result = billingService.createIntent(user, "starter_30");
+        BillingService.PurchaseIntentResult result = billingService.createIntent(user, "starter_monthly");
 
         assertEquals(901L, result.requestId());
         assertEquals(5, result.currentTokens());
@@ -107,7 +107,7 @@ class BillingServiceTest {
 
         ResponseStatusException ex = assertThrows(
             ResponseStatusException.class,
-            () -> billingService.createIntent(user, "starter_30")
+            () -> billingService.createIntent(user, "starter_monthly")
         );
 
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatusCode());
@@ -122,14 +122,15 @@ class BillingServiceTest {
 
         PurchaseRequest req = new PurchaseRequest();
         req.setUser(user);
-        req.setPackCode("starter_30");
+        req.setPackCode("starter_monthly");
         req.setStatus(PurchaseStatus.PENDING);
-        req.setAmountTry(new BigDecimal("89.00"));
-        req.setTokenAmount(30);
+        req.setAmountTry(new BigDecimal("149.00"));
+        req.setTokenAmount(120);
         req.setProviderReference("pr_123");
 
         when(purchaseRequestRepository.findByProviderReference("pr_123")).thenReturn(Optional.of(req));
-        when(purchaseRequestRepository.save(any(PurchaseRequest.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(purchaseRequestRepository.transitionStatusIfCurrent(any(), eq(PurchaseStatus.PENDING), eq(PurchaseStatus.PAID)))
+            .thenReturn(1);
 
         AtomicInteger saves = new AtomicInteger(0);
         when(webhookEventLogRepository.save(any())).thenAnswer(invocation -> {
@@ -139,7 +140,7 @@ class BillingServiceTest {
             throw new DataIntegrityViolationException("duplicate webhook event");
         });
 
-        String payload = "{\"eventId\":\"evt_001\",\"providerReference\":\"pr_123\",\"status\":\"paid\",\"tokenAmount\":30,\"amountTry\":\"89.00\",\"currency\":\"TRY\"}";
+        String payload = "{\"eventId\":\"evt_001\",\"providerReference\":\"pr_123\",\"status\":\"paid\",\"tokenAmount\":120,\"amountTry\":\"149.00\",\"currency\":\"TRY\"}";
         long ts1 = Instant.now().getEpochSecond();
         String sig1 = "v1=" + sign(ts1 + "." + payload, appProperties.getPayment().getWebhookSecret());
         billingService.handleWebhook(payload, sig1, String.valueOf(ts1));
@@ -148,7 +149,7 @@ class BillingServiceTest {
         String sig2 = "v1=" + sign(ts2 + "." + payload, appProperties.getPayment().getWebhookSecret());
         billingService.handleWebhook(payload, sig2, String.valueOf(ts2));
 
-        verify(userService, times(1)).addTokens(eq(user), eq(30));
+        verify(userService, times(1)).addTokens(eq(user), eq(120));
         assertEquals(PurchaseStatus.PAID, req.getStatus());
     }
 
@@ -161,16 +162,15 @@ class BillingServiceTest {
 
         PurchaseRequest req = new PurchaseRequest();
         req.setUser(user);
-        req.setPackCode("starter_30");
+        req.setPackCode("starter_monthly");
         req.setStatus(PurchaseStatus.PENDING);
-        req.setAmountTry(new BigDecimal("89.00"));
-        req.setTokenAmount(30);
+        req.setAmountTry(new BigDecimal("149.00"));
+        req.setTokenAmount(120);
         req.setProviderReference("pr_456");
 
         when(purchaseRequestRepository.findByProviderReference("pr_456")).thenReturn(Optional.of(req));
         when(webhookEventLogRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-
-        String payload = "{\"eventId\":\"evt_002\",\"providerReference\":\"pr_456\",\"status\":\"paid\",\"tokenAmount\":999,\"amountTry\":\"89.00\",\"currency\":\"TRY\"}";
+        String payload = "{\"eventId\":\"evt_002\",\"providerReference\":\"pr_456\",\"status\":\"paid\",\"tokenAmount\":999,\"amountTry\":\"149.00\",\"currency\":\"TRY\"}";
         long ts = Instant.now().getEpochSecond();
         String sig = "v1=" + sign(ts + "." + payload, appProperties.getPayment().getWebhookSecret());
 

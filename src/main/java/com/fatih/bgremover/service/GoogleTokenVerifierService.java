@@ -51,6 +51,10 @@ public class GoogleTokenVerifierService {
         if (idToken == null || idToken.length() < 20) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Google token is invalid.");
         }
+        String configuredClientId = safeClaim(appProperties.getGoogleClientId());
+        if (configuredClientId.isBlank() || configuredClientId.startsWith("replace_")) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Google OAuth is not configured.");
+        }
 
         SignedJWT signedJWT;
         try {
@@ -71,8 +75,7 @@ public class GoogleTokenVerifierService {
         }
 
         List<String> audience = claims.getAudience();
-        String configuredClientId = appProperties.getGoogleClientId();
-        if (configuredClientId != null && !configuredClientId.isBlank() && (audience == null || !audience.contains(configuredClientId))) {
+        if (audience == null || !audience.contains(configuredClientId)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Google client mismatch.");
         }
 

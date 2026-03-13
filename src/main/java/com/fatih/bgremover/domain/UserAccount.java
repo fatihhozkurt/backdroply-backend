@@ -34,6 +34,9 @@ public class UserAccount {
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
+    @Column(name = "pro_until")
+    private Instant proUntil;
+
     @PrePersist
     void onCreate() {
         createdAt = Instant.now();
@@ -103,5 +106,13 @@ public class UserAccount {
 
     public void setLastLoginAt(Instant lastLoginAt) {
         this.lastLoginAt = lastLoginAt;
+    }
+
+    public Instant getProUntil() {
+        return proUntil;
+    }
+
+    public void setProUntil(Instant proUntil) {
+        this.proUntil = proUntil;
     }
 }

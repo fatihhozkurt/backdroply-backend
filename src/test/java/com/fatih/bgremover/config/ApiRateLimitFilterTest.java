@@ -51,4 +51,23 @@ class ApiRateLimitFilterTest {
 
         assertEquals(200, res.getStatus());
     }
+
+    @Test
+    void forwardedFor_isIgnoredByDefault_andRemoteAddrBucketIsUsed() throws Exception {
+        FilterChain okChain = (request, response) -> ((MockHttpServletResponse) response).setStatus(200);
+
+        MockHttpServletRequest first = new MockHttpServletRequest("POST", "/api/v1/auth/google");
+        first.setRemoteAddr("10.0.0.9");
+        first.addHeader("X-Forwarded-For", "203.0.113.10");
+        MockHttpServletResponse firstResp = new MockHttpServletResponse();
+        filter.doFilter(first, firstResp, okChain);
+        assertEquals(200, firstResp.getStatus());
+
+        MockHttpServletRequest second = new MockHttpServletRequest("POST", "/api/v1/auth/google");
+        second.setRemoteAddr("10.0.0.9");
+        second.addHeader("X-Forwarded-For", "198.51.100.77");
+        MockHttpServletResponse secondResp = new MockHttpServletResponse();
+        filter.doFilter(second, secondResp, okChain);
+        assertEquals(429, secondResp.getStatus());
+    }
 }

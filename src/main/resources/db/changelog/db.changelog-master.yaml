@@ -48,3 +48,33 @@ databaseChangeLog:
             encoding: UTF-8
             splitStatements: true
             stripComments: false
+
+  - changeSet:
+      id: 0006-user-pro-until
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V6__user_pro_until.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0007-support-requests
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V7__support_requests.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0008-jobs-async-queue
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V8__jobs_async_queue_columns.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false

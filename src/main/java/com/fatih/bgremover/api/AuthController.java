@@ -3,6 +3,8 @@ package com.fatih.bgremover.api;
 import com.fatih.bgremover.config.AppProperties;
 import com.fatih.bgremover.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.List;
 import jakarta.validation.constraints.NotBlank;
 import java.time.Duration;
 import java.util.Map;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.*;
 @Validated
 public class AuthController {
     private static final String ACCESS_COOKIE_NAME = "backdroply_access";
+    private static final String LEGACY_ACCESS_COOKIE_NAME = "clipcut_access";
 
     public record GoogleLoginRequest(@NotBlank String idToken, String language) {}
     public record WebAuthResponse(UserPayload user, String legalNote) {}
@@ -41,7 +44,7 @@ public class AuthController {
             new UserPayload(user.getId(), user.getFullName(), user.getEmail(), user.getTokenBalance(), user.getLanguage()),
             "Turkiye'de sirket kaydi olmadan resmi e-fatura duzenlenemez. Sistem odeme dekontu gonderir."
         );
-        ResponseCookie cookie = buildAccessCookie(result.token(), servletRequest, false);
+        ResponseCookie cookie = buildAccessCookie(ACCESS_COOKIE_NAME, result.token(), servletRequest, false);
         return ResponseEntity.ok()
             .header(HttpHeaders.SET_COOKIE, cookie.toString())
             .body(payload);
@@ -66,27 +69,51 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<Map<String, String>> logout(HttpServletRequest servletRequest) {
-        ResponseCookie cookie = buildAccessCookie("", servletRequest, true);
+        String configuredDomain = normalizeCookieDomain(appProperties.getAuth().getCookieDomain());
+        List<String> clearHeaders = new ArrayList<>();
+        clearHeaders.add(buildAccessCookie(ACCESS_COOKIE_NAME, "", servletRequest, true, configuredDomain).toString());
+        clearHeaders.add(buildAccessCookie(LEGACY_ACCESS_COOKIE_NAME, "", servletRequest, true, configuredDomain).toString());
+        if (configuredDomain != null) {
+            // Also clear host-only cookie variant for environments where cookie domain has changed over time.
+            clearHeaders.add(buildAccessCookie(ACCESS_COOKIE_NAME, "", servletRequest, true, null).toString());
+            clearHeaders.add(buildAccessCookie(LEGACY_ACCESS_COOKIE_NAME, "", servletRequest, true, null).toString());
+        }
         return ResponseEntity.ok()
-            .header(HttpHeaders.SET_COOKIE, cookie.toString())
+            .header(HttpHeaders.SET_COOKIE, clearHeaders.toArray(new String[0]))
             .body(Map.of("status", "ok"));
     }
 
-    private ResponseCookie buildAccessCookie(String token, HttpServletRequest servletRequest, boolean clear) {
+    private ResponseCookie buildAccessCookie(String cookieName, String token, HttpServletRequest servletRequest, boolean clear) {
+        return buildAccessCookie(cookieName, token, servletRequest, clear, normalizeCookieDomain(appProperties.getAuth().getCookieDomain()));
+    }
+
+    private ResponseCookie buildAccessCookie(
+        String cookieName,
+        String token,
+        HttpServletRequest servletRequest,
+        boolean clear,
+        String cookieDomain
+    ) {
         boolean secure = resolveSecureCookie(servletRequest);
         String sameSite = resolveSameSite(secure);
         long maxAge = clear ? 0 : Duration.ofMinutes(appProperties.getJwtExpiresMin()).toSeconds();
-        ResponseCookie.ResponseCookieBuilder cookieBuilder = ResponseCookie.from(ACCESS_COOKIE_NAME, token)
+        ResponseCookie.ResponseCookieBuilder cookieBuilder = ResponseCookie.from(cookieName, token)
             .httpOnly(true)
             .secure(secure)
             .path("/")
             .sameSite(sameSite)
             .maxAge(maxAge);
-        String cookieDomain = appProperties.getAuth().getCookieDomain();
-        if (cookieDomain != null && !cookieDomain.isBlank()) {
-            cookieBuilder.domain(cookieDomain.trim());
+        if (cookieDomain != null) {
+            cookieBuilder.domain(cookieDomain);
         }
         return cookieBuilder.build();
+    }
+
+    private String normalizeCookieDomain(String cookieDomain) {
+        if (cookieDomain == null || cookieDomain.isBlank()) {
+            return null;
+        }
+        return cookieDomain.trim();
     }
 
     private boolean resolveSecureCookie(HttpServletRequest servletRequest) {

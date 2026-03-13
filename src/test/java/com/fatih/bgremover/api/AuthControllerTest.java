@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
+import java.util.List;
 
 import com.fatih.bgremover.config.AppProperties;
 import com.fatih.bgremover.domain.UserAccount;
@@ -77,5 +78,40 @@ class AuthControllerTest {
 
         assertEquals("jwt_mobile_token", response.getBody().accessToken());
         assertEquals(12L, response.getBody().user().id());
+    }
+
+    @Test
+    void logout_clearsPrimaryAndLegacyCookies() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        ResponseEntity<java.util.Map<String, String>> response = authController.logout(req);
+        List<String> cookies = response.getHeaders().get(HttpHeaders.SET_COOKIE);
+        assertNotNull(cookies);
+        assertEquals(2, cookies.size());
+        assertTrue(cookies.stream().anyMatch(c -> c.startsWith("backdroply_access=") && c.contains("Max-Age=0")));
+        assertTrue(cookies.stream().anyMatch(c -> c.startsWith("clipcut_access=") && c.contains("Max-Age=0")));
+    }
+
+    @Test
+    void logout_whenCookieDomainConfigured_alsoClearsHostOnlyVariants() {
+        AppProperties props = new AppProperties();
+        props.setJwtExpiresMin(60);
+        AppProperties.Auth auth = new AppProperties.Auth();
+        auth.setCookieSecureAuto(true);
+        auth.setCookieSecure(true);
+        auth.setCookieSameSite("Lax");
+        auth.setCookieDomain(".example.com");
+        props.setAuth(auth);
+        AuthController controller = new AuthController(authService, props);
+
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        ResponseEntity<java.util.Map<String, String>> response = controller.logout(req);
+        List<String> cookies = response.getHeaders().get(HttpHeaders.SET_COOKIE);
+
+        assertNotNull(cookies);
+        assertEquals(4, cookies.size());
+        assertTrue(cookies.stream().anyMatch(c -> c.startsWith("backdroply_access=") && c.contains("Domain=.example.com")));
+        assertTrue(cookies.stream().anyMatch(c -> c.startsWith("clipcut_access=") && c.contains("Domain=.example.com")));
+        assertTrue(cookies.stream().anyMatch(c -> c.startsWith("backdroply_access=") && !c.contains("Domain=")));
+        assertTrue(cookies.stream().anyMatch(c -> c.startsWith("clipcut_access=") && !c.contains("Domain=")));
     }
 }

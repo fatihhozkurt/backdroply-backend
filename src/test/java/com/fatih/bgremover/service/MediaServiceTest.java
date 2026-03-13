@@ -3,11 +3,15 @@ package com.fatih.bgremover.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -20,11 +24,13 @@ import com.fatih.bgremover.repo.JobRecordRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Semaphore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
@@ -43,6 +49,8 @@ class MediaServiceTest {
     private StorageService storageService;
     @Mock
     private UploadSecurityService uploadSecurityService;
+    @Mock
+    private RabbitTemplate rabbitTemplate;
 
     private MediaService mediaService;
 
@@ -52,6 +60,8 @@ class MediaServiceTest {
         AppProperties.Defaults defaults = new AppProperties.Defaults();
         defaults.setTokenCostBalanced(1);
         defaults.setTokenCostUltra(2);
+        defaults.setMaxInFlightProcessJobs(1);
+        defaults.setInFlightAcquireTimeoutMs(0);
         appProperties.setDefaults(defaults);
         mediaService = new MediaService(
             appProperties,
@@ -59,7 +69,8 @@ class MediaServiceTest {
             userService,
             engineClient,
             storageService,
-            uploadSecurityService
+            uploadSecurityService,
+            rabbitTemplate
         );
     }
 
@@ -77,7 +88,6 @@ class MediaServiceTest {
         );
 
         doNothing().when(userService).consumeTokens(user, 1);
-        doNothing().when(userService).addTokens(user, 1);
         when(jobRecordRepository.saveAndFlush(any()))
             .thenThrow(new DataIntegrityViolationException("uq_jobs_single_in_progress_per_media"));
 
@@ -87,8 +97,43 @@ class MediaServiceTest {
         );
 
         assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatusCode());
-        verify(userService).addTokens(user, 1);
-        verify(engineClient, never()).processImage(any(), any(), any(), any(), any());
+        verify(userService, never()).addTokens(user, 1);
+        verify(engineClient, never()).processImage(any(), any(), any(), any(), any(), anyBoolean());
+    }
+
+    @Test
+    void processImage_whenQueueIsFull_doesNotLeakSemaphorePermit() {
+        UserAccount user = new UserAccount();
+        ReflectionTestUtils.setField(user, "id", 42L);
+        user.setTokenBalance(5);
+
+        MockMultipartFile file = new MockMultipartFile(
+            "file",
+            "sample.png",
+            "image/png",
+            new byte[] {1, 2, 3}
+        );
+
+        Semaphore semaphore = (Semaphore) ReflectionTestUtils.getField(mediaService, "inFlightProcessSemaphore");
+        assertTrue(semaphore != null && semaphore.tryAcquire(), "test semaphore setup failed");
+        try {
+            ResponseStatusException first = assertThrows(
+                ResponseStatusException.class,
+                () -> mediaService.processImage(user, file, "balanced", "transparent", null, null)
+            );
+            assertEquals(HttpStatus.TOO_MANY_REQUESTS, first.getStatusCode());
+
+            ResponseStatusException second = assertThrows(
+                ResponseStatusException.class,
+                () -> mediaService.processImage(user, file, "balanced", "transparent", null, null)
+            );
+            assertEquals(HttpStatus.TOO_MANY_REQUESTS, second.getStatusCode());
+        } finally {
+            semaphore.release();
+        }
+
+        verify(engineClient, never()).processImage(any(), any(), any(), any(), any(), anyBoolean());
+        verify(userService, never()).consumeTokens(any(), anyInt());
     }
 
     @Test
@@ -116,7 +161,7 @@ class MediaServiceTest {
         doNothing().when(userService).consumeTokens(user, 1);
         when(jobRecordRepository.saveAndFlush(any(JobRecord.class))).thenReturn(inProgress);
         when(storageService.isEnabled()).thenReturn(true);
-        when(engineClient.processImage(any(), any(), any(), any(), any()))
+        when(engineClient.processImage(any(), any(), any(), any(), any(), anyBoolean()))
             .thenReturn(new EngineClient.EngineProcessResult("eng-1", "output.png", "image/png", 0));
         when(engineClient.downloadJob("eng-1"))
             .thenReturn(new EngineClient.DownloadPayload(new byte[] {9, 9}, "output.png", "image/png"));
@@ -151,5 +196,18 @@ class MediaServiceTest {
         job.setOutputMime("image/png");
         job.setOutputName("output.png");
         return job;
+    }
+
+    @Test
+    void claimQueuedJob_whenAtomicTransitionFails_returnsNullAndDoesNotFetchRow() {
+        when(jobRecordRepository.transitionStatusIfCurrent(eq(321L), eq(JobStatus.QUEUED), eq(JobStatus.PROCESSING), any(Instant.class)))
+            .thenReturn(0);
+
+        Object payload = mediaService.claimQueuedJob(321L);
+
+        assertNull(payload);
+        verify(jobRecordRepository, times(1))
+            .transitionStatusIfCurrent(eq(321L), eq(JobStatus.QUEUED), eq(JobStatus.PROCESSING), any(Instant.class));
+        verify(jobRecordRepository, never()).findById(321L);
     }
 }

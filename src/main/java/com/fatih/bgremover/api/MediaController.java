@@ -24,12 +24,19 @@ public class MediaController {
     public record ProcessResponse(
         Long jobId,
         String mediaType,
+        String status,
+        String statusUrl,
         String outputName,
         String downloadUrl,
         int qcSuspectFrames,
+        int tokenCostUsed,
         int tokenBalance,
         String upsellMessage,
-        boolean storedInMyMedia
+        boolean watermarkApplied,
+        boolean storedInMyMedia,
+        long queuePosition,
+        long etaSeconds,
+        String errorMessage
     ) {}
     public record FrameResponse(String frameDataUrl, int width, int height) {}
     public record MyMediaItem(Long jobId, String mediaType, String outputName, String createdAt) {}
@@ -53,17 +60,8 @@ public class MediaController {
     ) {
         CurrentUser principal = userService.currentPrincipal(authentication);
         var user = userService.requireUser(principal.getUserId());
-        var result = mediaService.processImage(user, file, normalizeQuality(quality), normalizeBgColor(bgColor), keepMaskDataUrl, eraseMaskDataUrl);
-        return new ProcessResponse(
-            result.jobId(),
-            result.mediaType(),
-            result.outputName(),
-            "/api/v1/media/jobs/" + result.jobId() + "/download",
-            result.qcSuspectFrames(),
-            result.tokenBalance(),
-            "Enjoyed it? Buy tokens to continue processing.",
-            result.storedInObjectStorage()
-        );
+        var result = mediaService.submitImage(user, file, normalizeQuality(quality), normalizeBgColor(bgColor), keepMaskDataUrl, eraseMaskDataUrl);
+        return mapSubmit(result);
     }
 
     @PostMapping(value = "/video", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -77,17 +75,8 @@ public class MediaController {
     ) {
         CurrentUser principal = userService.currentPrincipal(authentication);
         var user = userService.requireUser(principal.getUserId());
-        var result = mediaService.processVideo(user, file, normalizeQuality(quality), normalizeBgColor(bgColor), keepMaskDataUrl, eraseMaskDataUrl);
-        return new ProcessResponse(
-            result.jobId(),
-            result.mediaType(),
-            result.outputName(),
-            "/api/v1/media/jobs/" + result.jobId() + "/download",
-            result.qcSuspectFrames(),
-            result.tokenBalance(),
-            "Enjoyed it? Buy tokens to continue processing.",
-            result.storedInObjectStorage()
-        );
+        var result = mediaService.submitVideo(user, file, normalizeQuality(quality), normalizeBgColor(bgColor), keepMaskDataUrl, eraseMaskDataUrl);
+        return mapSubmit(result);
     }
 
     @PostMapping(value = "/video/frame", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -127,6 +116,30 @@ public class MediaController {
         return ResponseEntity.ok().headers(headers).body(body);
     }
 
+    @GetMapping("/jobs/{jobId}/status")
+    public ProcessResponse jobStatus(Authentication authentication, @PathVariable Long jobId) {
+        CurrentUser principal = userService.currentPrincipal(authentication);
+        var user = userService.requireUser(principal.getUserId());
+        var status = mediaService.jobStatus(user, jobId);
+        return new ProcessResponse(
+            status.jobId(),
+            status.mediaType(),
+            status.status(),
+            "/api/v1/media/jobs/" + status.jobId() + "/status",
+            status.outputName(),
+            status.downloadUrl(),
+            status.qcSuspectFrames(),
+            status.tokenCostUsed(),
+            status.tokenBalance(),
+            "Continue with a monthly or yearly plan for higher quota and faster workflow.",
+            status.watermarkApplied(),
+            status.storedInObjectStorage(),
+            status.queuePosition(),
+            status.etaSeconds(),
+            status.errorMessage()
+        );
+    }
+
     @GetMapping("/my-media")
     public List<MyMediaItem> myMedia(Authentication authentication) {
         CurrentUser principal = userService.currentPrincipal(authentication);
@@ -150,5 +163,25 @@ public class MediaController {
             return "transparent";
         }
         return bgColor;
+    }
+
+    private ProcessResponse mapSubmit(MediaService.SubmitResult result) {
+        return new ProcessResponse(
+            result.jobId(),
+            result.mediaType(),
+            result.status(),
+            result.statusUrl(),
+            result.outputName(),
+            result.downloadUrl(),
+            result.qcSuspectFrames(),
+            result.tokenCostUsed(),
+            result.tokenBalance(),
+            "Continue with a monthly or yearly plan for higher quota and faster workflow.",
+            result.watermarkApplied(),
+            result.storedInObjectStorage(),
+            result.queuePosition(),
+            result.etaSeconds(),
+            result.errorMessage()
+        );
     }
 }

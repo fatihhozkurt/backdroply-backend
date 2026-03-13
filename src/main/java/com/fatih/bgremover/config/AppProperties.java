@@ -1,5 +1,6 @@
 package com.fatih.bgremover.config;
 
+import java.math.BigDecimal;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app")
@@ -18,11 +19,14 @@ public class AppProperties {
     private Auth auth = new Auth();
     private RateLimit rateLimit = new RateLimit();
     private Upload upload = new Upload();
+    private Queue queue = new Queue();
 
     public static class Engine {
         private String baseUrl;
         private String sharedToken;
         private int processTimeoutSec = 900;
+        private boolean prewarmOnStartup;
+        private String prewarmQuality = "ultra";
 
         public String getBaseUrl() {
             return baseUrl;
@@ -47,12 +51,31 @@ public class AppProperties {
         public void setProcessTimeoutSec(int processTimeoutSec) {
             this.processTimeoutSec = processTimeoutSec;
         }
+
+        public boolean isPrewarmOnStartup() {
+            return prewarmOnStartup;
+        }
+
+        public void setPrewarmOnStartup(boolean prewarmOnStartup) {
+            this.prewarmOnStartup = prewarmOnStartup;
+        }
+
+        public String getPrewarmQuality() {
+            return prewarmQuality;
+        }
+
+        public void setPrewarmQuality(String prewarmQuality) {
+            this.prewarmQuality = prewarmQuality;
+        }
     }
 
     public static class Defaults {
         private int userTokens;
         private int tokenCostBalanced;
         private int tokenCostUltra;
+        private int staleJobRefundMinutes = 30;
+        private int maxInFlightProcessJobs = 64;
+        private int inFlightAcquireTimeoutMs = 250;
 
         public int getUserTokens() {
             return userTokens;
@@ -76,6 +99,30 @@ public class AppProperties {
 
         public void setTokenCostUltra(int tokenCostUltra) {
             this.tokenCostUltra = tokenCostUltra;
+        }
+
+        public int getStaleJobRefundMinutes() {
+            return staleJobRefundMinutes;
+        }
+
+        public void setStaleJobRefundMinutes(int staleJobRefundMinutes) {
+            this.staleJobRefundMinutes = staleJobRefundMinutes;
+        }
+
+        public int getMaxInFlightProcessJobs() {
+            return maxInFlightProcessJobs;
+        }
+
+        public void setMaxInFlightProcessJobs(int maxInFlightProcessJobs) {
+            this.maxInFlightProcessJobs = maxInFlightProcessJobs;
+        }
+
+        public int getInFlightAcquireTimeoutMs() {
+            return inFlightAcquireTimeoutMs;
+        }
+
+        public void setInFlightAcquireTimeoutMs(int inFlightAcquireTimeoutMs) {
+            this.inFlightAcquireTimeoutMs = inFlightAcquireTimeoutMs;
         }
 
     }
@@ -225,6 +272,81 @@ public class AppProperties {
     }
 
     public static class Payment {
+        public static class Plan {
+            private String code;
+            private String labelTr;
+            private String labelEn;
+            private int tokens;
+            private BigDecimal amountTry = BigDecimal.ZERO;
+            private int durationDays;
+            private boolean watermarkFree;
+            private boolean popular;
+
+            public String getCode() {
+                return code;
+            }
+
+            public void setCode(String code) {
+                this.code = code;
+            }
+
+            public String getLabelTr() {
+                return labelTr;
+            }
+
+            public void setLabelTr(String labelTr) {
+                this.labelTr = labelTr;
+            }
+
+            public String getLabelEn() {
+                return labelEn;
+            }
+
+            public void setLabelEn(String labelEn) {
+                this.labelEn = labelEn;
+            }
+
+            public int getTokens() {
+                return tokens;
+            }
+
+            public void setTokens(int tokens) {
+                this.tokens = tokens;
+            }
+
+            public BigDecimal getAmountTry() {
+                return amountTry;
+            }
+
+            public void setAmountTry(BigDecimal amountTry) {
+                this.amountTry = amountTry;
+            }
+
+            public int getDurationDays() {
+                return durationDays;
+            }
+
+            public void setDurationDays(int durationDays) {
+                this.durationDays = durationDays;
+            }
+
+            public boolean isWatermarkFree() {
+                return watermarkFree;
+            }
+
+            public void setWatermarkFree(boolean watermarkFree) {
+                this.watermarkFree = watermarkFree;
+            }
+
+            public boolean isPopular() {
+                return popular;
+            }
+
+            public void setPopular(boolean popular) {
+                this.popular = popular;
+            }
+        }
+
         private String webhookSecret;
         private long webhookToleranceSec = 300;
         private String providerName;
@@ -233,6 +355,38 @@ public class AppProperties {
         private String providerSecretKey;
         private int webhookLogRetentionDays = 45;
         private String webhookLogPruneCron = "0 15 * * * *";
+        private Plan starterMonthly = new Plan();
+        private Plan proMonthly = new Plan();
+        private Plan proYearly = new Plan();
+
+        public Payment() {
+            starterMonthly.setCode("starter_monthly");
+            starterMonthly.setLabelTr("Başlangıç Aylık");
+            starterMonthly.setLabelEn("Starter Monthly");
+            starterMonthly.setTokens(120);
+            starterMonthly.setAmountTry(new BigDecimal("149.00"));
+            starterMonthly.setDurationDays(31);
+            starterMonthly.setWatermarkFree(false);
+            starterMonthly.setPopular(false);
+
+            proMonthly.setCode("pro_monthly");
+            proMonthly.setLabelTr("Pro Aylık");
+            proMonthly.setLabelEn("Pro Monthly");
+            proMonthly.setTokens(380);
+            proMonthly.setAmountTry(new BigDecimal("349.00"));
+            proMonthly.setDurationDays(31);
+            proMonthly.setWatermarkFree(true);
+            proMonthly.setPopular(true);
+
+            proYearly.setCode("pro_yearly");
+            proYearly.setLabelTr("Pro Yıllık");
+            proYearly.setLabelEn("Pro Yearly");
+            proYearly.setTokens(5000);
+            proYearly.setAmountTry(new BigDecimal("2990.00"));
+            proYearly.setDurationDays(365);
+            proYearly.setWatermarkFree(true);
+            proYearly.setPopular(false);
+        }
 
         public String getWebhookSecret() {
             return webhookSecret;
@@ -297,6 +451,30 @@ public class AppProperties {
         public void setWebhookLogPruneCron(String webhookLogPruneCron) {
             this.webhookLogPruneCron = webhookLogPruneCron;
         }
+
+        public Plan getStarterMonthly() {
+            return starterMonthly;
+        }
+
+        public void setStarterMonthly(Plan starterMonthly) {
+            this.starterMonthly = starterMonthly;
+        }
+
+        public Plan getProMonthly() {
+            return proMonthly;
+        }
+
+        public void setProMonthly(Plan proMonthly) {
+            this.proMonthly = proMonthly;
+        }
+
+        public Plan getProYearly() {
+            return proYearly;
+        }
+
+        public void setProYearly(Plan proYearly) {
+            this.proYearly = proYearly;
+        }
     }
 
     public static class Auth {
@@ -341,8 +519,10 @@ public class AppProperties {
     public static class RateLimit {
         private int authPerMinute = 24;
         private int processPerMinute = 16;
+        private int statusPerMinute = 120;
         private int frameExtractPerMinute = 36;
         private int webhookPerMinute = 120;
+        private boolean trustForwardedFor = false;
 
         public int getAuthPerMinute() {
             return authPerMinute;
@@ -360,6 +540,14 @@ public class AppProperties {
             this.processPerMinute = processPerMinute;
         }
 
+        public int getStatusPerMinute() {
+            return statusPerMinute;
+        }
+
+        public void setStatusPerMinute(int statusPerMinute) {
+            this.statusPerMinute = statusPerMinute;
+        }
+
         public int getFrameExtractPerMinute() {
             return frameExtractPerMinute;
         }
@@ -374,6 +562,14 @@ public class AppProperties {
 
         public void setWebhookPerMinute(int webhookPerMinute) {
             this.webhookPerMinute = webhookPerMinute;
+        }
+
+        public boolean isTrustForwardedFor() {
+            return trustForwardedFor;
+        }
+
+        public void setTrustForwardedFor(boolean trustForwardedFor) {
+            this.trustForwardedFor = trustForwardedFor;
         }
     }
 
@@ -413,6 +609,90 @@ public class AppProperties {
 
         public void setStrictMagic(boolean strictMagic) {
             this.strictMagic = strictMagic;
+        }
+    }
+
+    public static class Queue {
+        private boolean enabled = true;
+        private String name = "media.jobs.queue";
+        private String exchange = "media.jobs.exchange";
+        private String routingKey = "media.jobs.submit";
+        private int prefetch = 1;
+        private int consumers = 2;
+        private int maxDepth = 500;
+        private int etaSecondsImage = 12;
+        private int etaSecondsVideo = 45;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        public String getExchange() {
+            return exchange;
+        }
+
+        public void setExchange(String exchange) {
+            this.exchange = exchange;
+        }
+
+        public String getRoutingKey() {
+            return routingKey;
+        }
+
+        public void setRoutingKey(String routingKey) {
+            this.routingKey = routingKey;
+        }
+
+        public int getPrefetch() {
+            return prefetch;
+        }
+
+        public void setPrefetch(int prefetch) {
+            this.prefetch = prefetch;
+        }
+
+        public int getConsumers() {
+            return consumers;
+        }
+
+        public void setConsumers(int consumers) {
+            this.consumers = consumers;
+        }
+
+        public int getMaxDepth() {
+            return maxDepth;
+        }
+
+        public void setMaxDepth(int maxDepth) {
+            this.maxDepth = maxDepth;
+        }
+
+        public int getEtaSecondsImage() {
+            return etaSecondsImage;
+        }
+
+        public void setEtaSecondsImage(int etaSecondsImage) {
+            this.etaSecondsImage = etaSecondsImage;
+        }
+
+        public int getEtaSecondsVideo() {
+            return etaSecondsVideo;
+        }
+
+        public void setEtaSecondsVideo(int etaSecondsVideo) {
+            this.etaSecondsVideo = etaSecondsVideo;
         }
     }
 
@@ -526,5 +806,13 @@ public class AppProperties {
 
     public void setUpload(Upload upload) {
         this.upload = upload;
+    }
+
+    public Queue getQueue() {
+        return queue;
+    }
+
+    public void setQueue(Queue queue) {
+        this.queue = queue;
     }
 }
