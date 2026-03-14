@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface JobRecordRepository extends JpaRepository<JobRecord, Long> {
     long countByUserIdAndMediaTypeAndCreatedAtBetween(Long userId, MediaType mediaType, Instant from, Instant to);
@@ -25,6 +26,7 @@ public interface JobRecordRepository extends JpaRepository<JobRecord, Long> {
     Optional<JobRecord> findByIdAndUserId(Long id, Long userId);
 
     @Modifying
+    @Transactional
     @Query("""
         update JobRecord j
            set j.status = :toStatus,

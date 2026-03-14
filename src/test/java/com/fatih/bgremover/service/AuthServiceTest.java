@@ -3,6 +3,7 @@ package com.fatih.bgremover.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
@@ -30,6 +31,8 @@ class AuthServiceTest {
     private DeletedIdentityRepository deletedIdentityRepository;
     @Mock
     private JwtService jwtService;
+    @Mock
+    private UserService userService;
 
     private AuthService authService;
 
@@ -49,7 +52,8 @@ class AuthServiceTest {
             deletedIdentityRepository,
             appProperties,
             identityHashService,
-            jwtService
+            jwtService,
+            userService
         );
     }
 
@@ -63,6 +67,7 @@ class AuthServiceTest {
             Instant.now().plusSeconds(3600).getEpochSecond()
         );
         when(googleTokenVerifierService.verify(anyString())).thenReturn(identity);
+        when(userAccountRepository.findByGoogleSubHash(anyString())).thenReturn(Optional.empty());
         when(userAccountRepository.findByGoogleSub("sub_deleted")).thenReturn(Optional.empty());
         when(deletedIdentityRepository.existsByGoogleSubHash(anyString())).thenReturn(true);
         when(userAccountRepository.save(any(UserAccount.class))).thenAnswer(invocation -> {
@@ -70,12 +75,13 @@ class AuthServiceTest {
             ReflectionTestUtils.setField(user, "id", 7L);
             return user;
         });
-        when(jwtService.issueToken(any(), anyString(), anyString())).thenReturn("jwt");
+        when(jwtService.issueToken(any(), anyString(), anyString(), anyInt())).thenReturn("jwt");
 
         AuthService.LoginResult result = authService.loginWithGoogle("valid_google_token_123456789012345", "tr");
 
         assertNotNull(result);
         assertEquals(0, result.user().getTokenBalance());
+        assertNotNull(result.user().getGoogleSubHash());
         assertEquals("jwt", result.token());
     }
 
@@ -89,6 +95,7 @@ class AuthServiceTest {
             Instant.now().plusSeconds(3600).getEpochSecond()
         );
         when(googleTokenVerifierService.verify(anyString())).thenReturn(identity);
+        when(userAccountRepository.findByGoogleSubHash(anyString())).thenReturn(Optional.empty());
         when(userAccountRepository.findByGoogleSub("sub_new")).thenReturn(Optional.empty());
         when(deletedIdentityRepository.existsByGoogleSubHash(anyString())).thenReturn(false);
         when(userAccountRepository.save(any(UserAccount.class))).thenAnswer(invocation -> {
@@ -96,11 +103,12 @@ class AuthServiceTest {
             ReflectionTestUtils.setField(user, "id", 8L);
             return user;
         });
-        when(jwtService.issueToken(any(), anyString(), anyString())).thenReturn("jwt");
+        when(jwtService.issueToken(any(), anyString(), anyString(), anyInt())).thenReturn("jwt");
 
         AuthService.LoginResult result = authService.loginWithGoogle("valid_google_token_123456789012345", "tr");
 
         assertNotNull(result);
         assertEquals(5, result.user().getTokenBalance());
+        assertNotNull(result.user().getGoogleSubHash());
     }
 }

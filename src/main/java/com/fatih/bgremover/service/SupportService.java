@@ -39,6 +39,7 @@ public class SupportService {
     private final int responseSlaHours;
     private final String dataDeletionUrl;
     private final String mailFrom;
+    private final IdentityHashService identityHashService;
 
     public SupportService(
         SupportRequestRepository supportRequestRepository,
@@ -49,7 +50,8 @@ public class SupportService {
         @Value("${APP_SUPPORT_KEP:}") String supportKep,
         @Value("${APP_SUPPORT_RESPONSE_SLA_HOURS:48}") int responseSlaHours,
         @Value("${APP_SUPPORT_DATA_DELETION_URL:/legal/privacy.html}") String dataDeletionUrl,
-        @Value("${APP_MAIL_FROM:no-reply@backdroply.local}") String mailFrom
+        @Value("${APP_MAIL_FROM:no-reply@backdroply.local}") String mailFrom,
+        IdentityHashService identityHashService
     ) {
         this.supportRequestRepository = supportRequestRepository;
         this.mailSender = mailSender;
@@ -60,6 +62,7 @@ public class SupportService {
         this.responseSlaHours = Math.max(1, responseSlaHours);
         this.dataDeletionUrl = trimToEmpty(dataDeletionUrl);
         this.mailFrom = trimToEmpty(mailFrom);
+        this.identityHashService = identityHashService;
     }
 
     public PublicSupportInfo publicInfo() {
@@ -74,9 +77,11 @@ public class SupportService {
     }
 
     public long submit(ContactSubmission input) {
+        String normalizedEmail = limit(input.email(), 255);
         SupportRequest row = new SupportRequest();
         row.setName(limit(input.name(), 120));
-        row.setEmail(limit(input.email(), 255));
+        row.setEmail(normalizedEmail);
+        row.setEmailHash(identityHashService.hashEmail(normalizedEmail));
         row.setSubject(limit(input.subject(), 180));
         row.setMessage(limit(input.message(), 5000));
         row.setLanguage(normalizeLanguage(input.language()));

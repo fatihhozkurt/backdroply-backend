@@ -7,11 +7,13 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface PurchaseRequestRepository extends JpaRepository<PurchaseRequest, Long> {
     Optional<PurchaseRequest> findByProviderReference(String providerReference);
 
     @Modifying
+    @Transactional
     @Query("""
         update PurchaseRequest p
            set p.status = :toStatus

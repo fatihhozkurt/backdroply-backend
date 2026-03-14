@@ -87,6 +87,7 @@ app:
     sse-kms-key-id: ${APP_STORAGE_SSE_KMS_KEY_ID:}
   privacy:
     deletion-pepper: ${APP_PRIVACY_DELETION_PEPPER:change_me_deletion_pepper}
+    pii-key: ${APP_PRIVACY_PII_KEY:}
   mail:
     from: ${APP_MAIL_FROM:no-reply@backdroply.local}
   payment:

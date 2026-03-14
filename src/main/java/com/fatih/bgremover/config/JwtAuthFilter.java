@@ -14,6 +14,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import com.fatih.bgremover.service.UserService;
 
 @Component
 public class JwtAuthFilter extends OncePerRequestFilter {
@@ -21,9 +22,11 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private static final String LEGACY_ACCESS_COOKIE_NAME = "clipcut_access";
 
     private final JwtService jwtService;
+    private final UserService userService;
 
-    public JwtAuthFilter(JwtService jwtService) {
+    public JwtAuthFilter(JwtService jwtService, UserService userService) {
         this.jwtService = jwtService;
+        this.userService = userService;
     }
 
     @Override
@@ -51,7 +54,12 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             Long userId = Long.parseLong(claims.getSubject());
             String email = String.valueOf(claims.get("email"));
             String name = String.valueOf(claims.get("name"));
-            CurrentUser currentUser = new CurrentUser(userId, email, name);
+            int tokenVersion = resolveTokenVersion(claims);
+            if (!userService.tokenVersionMatches(userId, tokenVersion)) {
+                SecurityContextHolder.clearContext();
+                return;
+            }
+            CurrentUser currentUser = new CurrentUser(userId, email, name, tokenVersion);
             UsernamePasswordAuthenticationToken authentication =
                 new UsernamePasswordAuthenticationToken(currentUser, null, List.of());
             authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
@@ -59,6 +67,21 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         } catch (Exception ignored) {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    private int resolveTokenVersion(Claims claims) {
+        Object claim = claims.get("tv");
+        if (claim instanceof Number number) {
+            return number.intValue();
+        }
+        if (claim instanceof String str) {
+            try {
+                return Integer.parseInt(str);
+            } catch (NumberFormatException ignored) {
+                return 0;
+            }
+        }
+        return 0;
     }
 
     private String cookieToken(Cookie[] cookies, String name) {

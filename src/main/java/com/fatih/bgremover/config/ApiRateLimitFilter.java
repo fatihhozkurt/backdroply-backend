@@ -12,6 +12,8 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -44,7 +46,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        String key = bucket(path) + ":" + clientIp(request);
+        String key = bucket(path) + ":" + identityKey(request);
         if (!consume(key, limit)) {
             response.setStatus(429);
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -154,5 +156,16 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         }
         String remoteAddr = request.getRemoteAddr();
         return remoteAddr == null ? "unknown" : remoteAddr;
+    }
+
+    private String identityKey(HttpServletRequest request) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof CurrentUser currentUser) {
+            Long userId = currentUser.getUserId();
+            if (userId != null) {
+                return "user:" + userId;
+            }
+        }
+        return "ip:" + clientIp(request);
     }
 }

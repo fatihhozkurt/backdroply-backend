@@ -32,10 +32,17 @@ public class AccountService {
 
     @Transactional
     public void deleteAccount(UserAccount user) {
-        String googleSubHash = identityHashService.hashGoogleSub(user.getGoogleSub());
-        deletedIdentityRepository.findByGoogleSubHash(googleSubHash).orElseGet(() -> {
+        String googleSubHash = user.getGoogleSubHash();
+        if (googleSubHash == null || googleSubHash.isBlank()) {
+            googleSubHash = identityHashService.hashGoogleSub(user.getGoogleSub());
+        }
+        if (googleSubHash == null || googleSubHash.isBlank()) {
+            throw new IllegalStateException("User identity hash is missing for account deletion.");
+        }
+        final String finalGoogleSubHash = googleSubHash;
+        deletedIdentityRepository.findByGoogleSubHash(finalGoogleSubHash).orElseGet(() -> {
             DeletedIdentity deletedIdentity = new DeletedIdentity();
-            deletedIdentity.setGoogleSubHash(googleSubHash);
+            deletedIdentity.setGoogleSubHash(finalGoogleSubHash);
             return deletedIdentityRepository.save(deletedIdentity);
         });
 

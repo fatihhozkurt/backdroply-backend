@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import com.fatih.bgremover.config.AppProperties;
 import com.fatih.bgremover.domain.SupportRequest;
 import com.fatih.bgremover.repo.SupportRequestRepository;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,11 @@ class SupportServiceTest {
             ReflectionTestUtils.setField(row, "id", 77L);
             return row;
         });
+        AppProperties props = new AppProperties();
+        AppProperties.Privacy privacy = new AppProperties.Privacy();
+        privacy.setDeletionPepper("support-test-pepper-value-123");
+        props.setPrivacy(privacy);
+        IdentityHashService identityHashService = new IdentityHashService(props);
 
         SupportService service = new SupportService(
             supportRequestRepository,
@@ -39,7 +45,8 @@ class SupportServiceTest {
             "",
             48,
             "/legal/privacy.html",
-            "no-reply@backdroply.app"
+            "no-reply@backdroply.app",
+            identityHashService
         );
 
         service.submit(new SupportService.ContactSubmission(

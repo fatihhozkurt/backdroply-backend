@@ -13,6 +13,7 @@ Spring Boot API for auth, token wallet, job orchestration, payment hooks, and me
 - Account deletion and privacy-related endpoints
 - Public support/contact endpoint with KVKK channel metadata
 - RabbitMQ-backed async media queue (`queued -> processing -> success/failed`)
+- At-rest PII protection (hashed identity keys + encrypted sensitive profile/support fields)
 
 ## Database Migration (Liquibase)
 
@@ -31,6 +32,8 @@ Underlying SQL change sets:
 - `src/main/resources/db/migration/V6__user_pro_until.sql`
 - `src/main/resources/db/migration/V7__support_requests.sql`
 - `src/main/resources/db/migration/V8__jobs_async_queue_columns.sql`
+- `src/main/resources/db/migration/V9__user_token_version.sql`
+- `src/main/resources/db/migration/V10__sensitive_data_hardening.sql`
 
 ## Local Development
 
@@ -71,8 +74,12 @@ mvn test
 - `APP_QUEUE_PREFETCH`, `APP_QUEUE_CONSUMERS`, `APP_QUEUE_MAX_DEPTH`
 - `APP_QUEUE_ETA_SECONDS_IMAGE`, `APP_QUEUE_ETA_SECONDS_VIDEO`
 - `APP_STRICT_STARTUP` (`true` in deploy environments for fail-fast config validation)
+- `APP_PRIVACY_DELETION_PEPPER`
+- `APP_PRIVACY_PII_KEY` (PII encryption key, plain or base64)
 - `APP_SUPPORT_EMAIL`, `APP_SUPPORT_KVKK_EMAIL`, `APP_SUPPORT_PHONE`, `APP_SUPPORT_KEP`
 - `APP_SUPPORT_RESPONSE_SLA_HOURS`, `APP_SUPPORT_DATA_DELETION_URL`
+
+Note: At-rest PII encryption is enabled when `APP_PRIVACY_PII_KEY` is configured. In strict mode this key is mandatory.
 
 ## Strict Startup Gate (Production)
 
@@ -82,6 +89,7 @@ When `APP_STRICT_STARTUP=true`, backend refuses to start if critical config is u
 - Non-HTTPS or localhost allowed origins
 - Missing/placeholder Google client id
 - Weak engine shared token
+- Weak privacy peppers/keys (`APP_PRIVACY_DELETION_PEPPER`, `APP_PRIVACY_PII_KEY`)
 - Missing payment keys/webhook secret or non-HTTPS payment base URL
 - Queue enabled with storage disabled
 

@@ -78,3 +78,23 @@ databaseChangeLog:
             encoding: UTF-8
             splitStatements: true
             stripComments: false
+
+  - changeSet:
+      id: 0009-user-token-version
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V9__user_token_version.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0010-sensitive-data-hardening
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V10__sensitive_data_hardening.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false

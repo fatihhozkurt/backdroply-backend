@@ -249,6 +249,7 @@ public class AppProperties {
 
     public static class Privacy {
         private String deletionPepper;
+        private String piiKey;
 
         public String getDeletionPepper() {
             return deletionPepper;
@@ -256,6 +257,14 @@ public class AppProperties {
 
         public void setDeletionPepper(String deletionPepper) {
             this.deletionPepper = deletionPepper;
+        }
+
+        public String getPiiKey() {
+            return piiKey;
+        }
+
+        public void setPiiKey(String piiKey) {
+            this.piiKey = piiKey;
         }
     }
 

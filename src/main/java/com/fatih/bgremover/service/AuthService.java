@@ -5,6 +5,7 @@ import com.fatih.bgremover.config.JwtService;
 import com.fatih.bgremover.domain.UserAccount;
 import com.fatih.bgremover.repo.DeletedIdentityRepository;
 import com.fatih.bgremover.repo.UserAccountRepository;
+import io.jsonwebtoken.Claims;
 import java.time.Instant;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +20,7 @@ public class AuthService {
     private final AppProperties appProperties;
     private final IdentityHashService identityHashService;
     private final JwtService jwtService;
+    private final UserService userService;
 
     public AuthService(
         GoogleTokenVerifierService googleTokenVerifierService,
@@ -26,7 +28,8 @@ public class AuthService {
         DeletedIdentityRepository deletedIdentityRepository,
         AppProperties appProperties,
         IdentityHashService identityHashService,
-        JwtService jwtService
+        JwtService jwtService,
+        UserService userService
     ) {
         this.googleTokenVerifierService = googleTokenVerifierService;
         this.userAccountRepository = userAccountRepository;
@@ -34,25 +37,44 @@ public class AuthService {
         this.appProperties = appProperties;
         this.identityHashService = identityHashService;
         this.jwtService = jwtService;
+        this.userService = userService;
     }
 
     @Transactional
     public LoginResult loginWithGoogle(String idToken, String language) {
         var identity = googleTokenVerifierService.verify(idToken);
-        UserAccount user = userAccountRepository.findByGoogleSub(identity.sub()).orElseGet(UserAccount::new);
+        String googleSubHash = identityHashService.hashGoogleSub(identity.sub());
+        UserAccount user = userAccountRepository.findByGoogleSubHash(googleSubHash)
+            .or(() -> userAccountRepository.findByGoogleSub(identity.sub()))
+            .orElseGet(UserAccount::new);
         boolean isNew = user.getId() == null;
         if (isNew) {
-            user.setGoogleSub(identity.sub());
-            String hashedSub = identityHashService.hashGoogleSub(identity.sub());
-            boolean wasDeletedBefore = deletedIdentityRepository.existsByGoogleSubHash(hashedSub);
+            boolean wasDeletedBefore = deletedIdentityRepository.existsByGoogleSubHash(googleSubHash);
             user.setTokenBalance(wasDeletedBefore ? 0 : appProperties.getDefaults().getUserTokens());
         }
+        user.setGoogleSubHash(googleSubHash);
+        // Legacy plaintext google_sub column is kept only for backward compatibility.
+        user.setGoogleSub(null);
         user.setEmail(identity.email());
         user.setFullName(identity.name());
         user.setLanguage((language == null || language.isBlank()) ? "tr" : language);
         user.setLastLoginAt(Instant.now());
         user = userAccountRepository.save(user);
-        String token = jwtService.issueToken(user.getId(), user.getEmail(), user.getFullName());
+        String token = jwtService.issueToken(user.getId(), user.getEmail(), user.getFullName(), user.getTokenVersion());
         return new LoginResult(token, user);
+    }
+
+    @Transactional
+    public void revokeAccessToken(String token) {
+        if (token == null || token.isBlank()) {
+            return;
+        }
+        try {
+            Claims claims = jwtService.parse(token);
+            Long userId = Long.parseLong(claims.getSubject());
+            userService.rotateTokenVersion(userId);
+        } catch (Exception ignored) {
+            // Ignore invalid/expired tokens on logout requests.
+        }
     }
 }

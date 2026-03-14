@@ -8,6 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import com.fatih.bgremover.util.SensitiveDataCrypto;
 
 @Entity
 @Table(name = "support_requests")
@@ -16,13 +17,16 @@ public class SupportRequest {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 120)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String name;
 
-    @Column(nullable = false, length = 255)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String email;
 
-    @Column(nullable = false, length = 180)
+    @Column(name = "email_hash", length = 64)
+    private String emailHash;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String subject;
 
     @Column(nullable = false, columnDefinition = "TEXT")
@@ -34,10 +38,10 @@ public class SupportRequest {
     @Column(nullable = false, length = 32)
     private String source = "web";
 
-    @Column(name = "client_ip", length = 64)
+    @Column(name = "client_ip", columnDefinition = "TEXT")
     private String clientIp;
 
-    @Column(name = "user_agent", length = 512)
+    @Column(name = "user_agent", columnDefinition = "TEXT")
     private String userAgent;
 
     @Column(nullable = false, length = 24)
@@ -56,35 +60,43 @@ public class SupportRequest {
     }
 
     public String getName() {
-        return name;
+        return SensitiveDataCrypto.decrypt(name);
     }
 
     public void setName(String name) {
-        this.name = name;
+        this.name = SensitiveDataCrypto.encrypt(name);
     }
 
     public String getEmail() {
-        return email;
+        return SensitiveDataCrypto.decrypt(email);
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = SensitiveDataCrypto.encrypt(email);
+    }
+
+    public String getEmailHash() {
+        return emailHash;
+    }
+
+    public void setEmailHash(String emailHash) {
+        this.emailHash = emailHash;
     }
 
     public String getSubject() {
-        return subject;
+        return SensitiveDataCrypto.decrypt(subject);
     }
 
     public void setSubject(String subject) {
-        this.subject = subject;
+        this.subject = SensitiveDataCrypto.encrypt(subject);
     }
 
     public String getMessage() {
-        return message;
+        return SensitiveDataCrypto.decrypt(message);
     }
 
     public void setMessage(String message) {
-        this.message = message;
+        this.message = SensitiveDataCrypto.encrypt(message);
     }
 
     public String getLanguage() {
@@ -104,19 +116,19 @@ public class SupportRequest {
     }
 
     public String getClientIp() {
-        return clientIp;
+        return SensitiveDataCrypto.decrypt(clientIp);
     }
 
     public void setClientIp(String clientIp) {
-        this.clientIp = clientIp;
+        this.clientIp = SensitiveDataCrypto.encrypt(clientIp);
     }
 
     public String getUserAgent() {
-        return userAgent;
+        return SensitiveDataCrypto.decrypt(userAgent);
     }
 
     public void setUserAgent(String userAgent) {
-        this.userAgent = userAgent;
+        this.userAgent = SensitiveDataCrypto.encrypt(userAgent);
     }
 
     public String getStatus() {

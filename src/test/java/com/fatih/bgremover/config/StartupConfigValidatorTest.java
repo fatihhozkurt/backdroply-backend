@@ -49,6 +49,8 @@ class StartupConfigValidatorTest {
         props.setAllowedOrigin("https://app.backdroply.com,https://www.backdroply.com");
         props.setGoogleClientId("1234567890-abcdef.apps.googleusercontent.com");
         props.getEngine().setSharedToken("9cf9b7fbc9ab47ea9f8a3e53afed2144");
+        props.getPrivacy().setDeletionPepper("privacy-pepper-1234567890");
+        props.getPrivacy().setPiiKey("privacy-encryption-key-12345678901234567890");
         props.getPayment().setProviderBaseUrl("https://api.iyzipay.com");
         props.getPayment().setProviderApiKey("live_api_key_123456");
         props.getPayment().setProviderSecretKey("live_secret_key_123456");
@@ -67,6 +69,8 @@ class StartupConfigValidatorTest {
         props.setAllowedOrigin("https://app.backdroply.com");
         props.setGoogleClientId("1234567890-abcdef.apps.googleusercontent.com");
         props.getEngine().setSharedToken("9cf9b7fbc9ab47ea9f8a3e53afed2144");
+        props.getPrivacy().setDeletionPepper("privacy-pepper-1234567890");
+        props.getPrivacy().setPiiKey("privacy-encryption-key-12345678901234567890");
         props.getPayment().setProviderBaseUrl("https://api.iyzipay.com");
         props.getPayment().setProviderApiKey("live_api_key_123456");
         props.getPayment().setProviderSecretKey("live_secret_key_123456");

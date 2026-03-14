@@ -7,6 +7,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.util.List;
 
 class ApiRateLimitFilterTest {
     private ApiRateLimitFilter filter;
@@ -69,5 +72,32 @@ class ApiRateLimitFilterTest {
         MockHttpServletResponse secondResp = new MockHttpServletResponse();
         filter.doFilter(second, secondResp, okChain);
         assertEquals(429, secondResp.getStatus());
+    }
+
+    @Test
+    void processEndpoint_authenticatedUsers_onSameIp_getSeparateBuckets() throws Exception {
+        FilterChain okChain = (request, response) -> ((MockHttpServletResponse) response).setStatus(200);
+
+        try {
+            MockHttpServletRequest first = new MockHttpServletRequest("POST", "/api/v1/media/image");
+            first.setRemoteAddr("10.0.0.77");
+            SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(new CurrentUser(1L, "a@example.com", "A"), null, List.of())
+            );
+            MockHttpServletResponse firstResp = new MockHttpServletResponse();
+            filter.doFilter(first, firstResp, okChain);
+            assertEquals(200, firstResp.getStatus());
+
+            MockHttpServletRequest second = new MockHttpServletRequest("POST", "/api/v1/media/image");
+            second.setRemoteAddr("10.0.0.77");
+            SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(new CurrentUser(2L, "b@example.com", "B"), null, List.of())
+            );
+            MockHttpServletResponse secondResp = new MockHttpServletResponse();
+            filter.doFilter(second, secondResp, okChain);
+            assertEquals(200, secondResp.getStatus());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.fatih.bgremover.domain;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import com.fatih.bgremover.util.SensitiveDataCrypto;
 
 @Entity
 @Table(name = "users")
@@ -10,13 +11,16 @@ public class UserAccount {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "google_sub", nullable = false, unique = true, length = 128)
+    @Column(name = "google_sub", unique = true, length = 128)
     private String googleSub;
 
-    @Column(nullable = false)
+    @Column(name = "google_sub_hash", unique = true, length = 64)
+    private String googleSubHash;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String email;
 
-    @Column(name = "full_name", nullable = false)
+    @Column(name = "full_name", nullable = false, columnDefinition = "TEXT")
     private String fullName;
 
     @Column(nullable = false, length = 8)
@@ -24,6 +28,9 @@ public class UserAccount {
 
     @Column(name = "token_balance", nullable = false)
     private int tokenBalance = 5;
+
+    @Column(name = "token_version", nullable = false)
+    private int tokenVersion = 0;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
@@ -60,20 +67,28 @@ public class UserAccount {
         this.googleSub = googleSub;
     }
 
+    public String getGoogleSubHash() {
+        return googleSubHash;
+    }
+
+    public void setGoogleSubHash(String googleSubHash) {
+        this.googleSubHash = googleSubHash;
+    }
+
     public String getEmail() {
-        return email;
+        return SensitiveDataCrypto.decrypt(email);
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = SensitiveDataCrypto.encrypt(email);
     }
 
     public String getFullName() {
-        return fullName;
+        return SensitiveDataCrypto.decrypt(fullName);
     }
 
     public void setFullName(String fullName) {
-        this.fullName = fullName;
+        this.fullName = SensitiveDataCrypto.encrypt(fullName);
     }
 
     public String getLanguage() {
@@ -90,6 +105,14 @@ public class UserAccount {
 
     public void setTokenBalance(int tokenBalance) {
         this.tokenBalance = tokenBalance;
+    }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(int tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 
     public Instant getCreatedAt() {

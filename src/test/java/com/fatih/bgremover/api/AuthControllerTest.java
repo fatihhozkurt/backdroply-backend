@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import java.util.List;
 
@@ -113,5 +114,15 @@ class AuthControllerTest {
         assertTrue(cookies.stream().anyMatch(c -> c.startsWith("clipcut_access=") && c.contains("Domain=.example.com")));
         assertTrue(cookies.stream().anyMatch(c -> c.startsWith("backdroply_access=") && !c.contains("Domain=")));
         assertTrue(cookies.stream().anyMatch(c -> c.startsWith("clipcut_access=") && !c.contains("Domain=")));
+    }
+
+    @Test
+    void logout_withBearerToken_revokesServerSideTokenVersion() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader(HttpHeaders.AUTHORIZATION, "Bearer jwt_token_for_logout");
+
+        authController.logout(req);
+
+        verify(authService).revokeAccessToken("jwt_token_for_logout");
     }
 }

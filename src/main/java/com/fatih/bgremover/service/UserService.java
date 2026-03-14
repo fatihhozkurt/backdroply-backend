@@ -30,6 +30,12 @@ public class UserService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found."));
     }
 
+    public boolean tokenVersionMatches(Long userId, int tokenVersion) {
+        return userAccountRepository.findTokenVersionById(userId)
+            .map(version -> version == tokenVersion)
+            .orElse(false);
+    }
+
     @Transactional
     public void consumeTokens(UserAccount user, int amount) {
         int updated = userAccountRepository.consumeTokens(user.getId(), amount);
@@ -51,6 +57,14 @@ public class UserService {
             return;
         }
         userAccountRepository.addTokens(userId, amount);
+    }
+
+    @Transactional
+    public void rotateTokenVersion(Long userId) {
+        if (userId == null) {
+            return;
+        }
+        userAccountRepository.incrementTokenVersion(userId);
     }
 
     @Transactional

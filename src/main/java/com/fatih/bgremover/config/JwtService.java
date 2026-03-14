@@ -19,13 +19,14 @@ public class JwtService {
         this.key = Keys.hmacShaKeyFor(appProperties.getJwtSecret().getBytes(StandardCharsets.UTF_8));
     }
 
-    public String issueToken(Long userId, String email, String fullName) {
+    public String issueToken(Long userId, String email, String fullName, int tokenVersion) {
         Instant now = Instant.now();
         Instant exp = now.plusSeconds(appProperties.getJwtExpiresMin() * 60L);
         return Jwts.builder()
             .subject(String.valueOf(userId))
             .claim("email", email)
             .claim("name", fullName)
+            .claim("tv", tokenVersion)
             .issuedAt(Date.from(now))
             .expiration(Date.from(exp))
             .signWith(key)

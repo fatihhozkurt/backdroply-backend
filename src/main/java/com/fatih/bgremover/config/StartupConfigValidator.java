@@ -30,6 +30,7 @@ public class StartupConfigValidator implements ApplicationRunner {
         validateGoogleClientId(violations);
         validateEngineSharedToken(violations);
         validateEnginePrewarmQuality(violations);
+        validatePrivacy(violations);
         validatePayment(violations);
         validateStorage(violations);
         validateQueue(violations);
@@ -90,6 +91,18 @@ public class StartupConfigValidator implements ApplicationRunner {
         String quality = trim(appProperties.getEngine().getPrewarmQuality()).toLowerCase();
         if (!quality.isBlank() && !"ultra".equals(quality) && !"balanced".equals(quality)) {
             violations.add("APP_ENGINE_PREWARM_QUALITY must be 'ultra' or 'balanced' when set.");
+        }
+    }
+
+    private void validatePrivacy(List<String> violations) {
+        String deletionPepper = trim(appProperties.getPrivacy().getDeletionPepper());
+        String piiKey = trim(appProperties.getPrivacy().getPiiKey());
+
+        if (deletionPepper.isBlank() || deletionPepper.length() < 16 || looksLikePlaceholder(deletionPepper)) {
+            violations.add("APP_PRIVACY_DELETION_PEPPER must be non-placeholder and at least 16 chars.");
+        }
+        if (piiKey.isBlank() || piiKey.length() < 24 || looksLikePlaceholder(piiKey)) {
+            violations.add("APP_PRIVACY_PII_KEY must be non-placeholder and at least 24 chars.");
         }
     }
 

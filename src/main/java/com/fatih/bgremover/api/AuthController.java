@@ -3,6 +3,7 @@ package com.fatih.bgremover.api;
 import com.fatih.bgremover.config.AppProperties;
 import com.fatih.bgremover.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
 import java.util.List;
 import jakarta.validation.constraints.NotBlank;
@@ -69,6 +70,7 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<Map<String, String>> logout(HttpServletRequest servletRequest) {
+        authService.revokeAccessToken(extractToken(servletRequest));
         String configuredDomain = normalizeCookieDomain(appProperties.getAuth().getCookieDomain());
         List<String> clearHeaders = new ArrayList<>();
         clearHeaders.add(buildAccessCookie(ACCESS_COOKIE_NAME, "", servletRequest, true, configuredDomain).toString());
@@ -81,6 +83,26 @@ public class AuthController {
         return ResponseEntity.ok()
             .header(HttpHeaders.SET_COOKIE, clearHeaders.toArray(new String[0]))
             .body(Map.of("status", "ok"));
+    }
+
+    private String extractToken(HttpServletRequest servletRequest) {
+        String authHeader = servletRequest.getHeader(HttpHeaders.AUTHORIZATION);
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            return authHeader.substring(7);
+        }
+        Cookie[] cookies = servletRequest.getCookies();
+        if (cookies == null) {
+            return null;
+        }
+        for (Cookie cookie : cookies) {
+            if (ACCESS_COOKIE_NAME.equals(cookie.getName()) || LEGACY_ACCESS_COOKIE_NAME.equals(cookie.getName())) {
+                String value = cookie.getValue();
+                if (value != null && !value.isBlank()) {
+                    return value;
+                }
+            }
+        }
+        return null;
     }
 
     private ResponseCookie buildAccessCookie(String cookieName, String token, HttpServletRequest servletRequest, boolean clear) {

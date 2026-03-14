@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, Long> {
     List<UserAccount> findTop500ByGoogleSubHashIsNullAndGoogleSubIsNotNullOrderByIdAsc();
@@ -33,14 +34,17 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, Long> 
     Optional<Integer> findTokenVersionById(@Param("userId") Long userId);
 
     @Modifying
+    @Transactional
     @Query("update UserAccount u set u.tokenBalance = u.tokenBalance - :amount where u.id = :userId and u.tokenBalance >= :amount")
     int consumeTokens(@Param("userId") Long userId, @Param("amount") int amount);
 
     @Modifying
+    @Transactional
     @Query("update UserAccount u set u.tokenBalance = u.tokenBalance + :amount where u.id = :userId")
     int addTokens(@Param("userId") Long userId, @Param("amount") int amount);
 
     @Modifying
+    @Transactional
     @Query("update UserAccount u set u.tokenVersion = u.tokenVersion + 1 where u.id = :userId")
     int incrementTokenVersion(@Param("userId") Long userId);
 }
