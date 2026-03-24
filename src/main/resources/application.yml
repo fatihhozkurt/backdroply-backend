@@ -143,6 +143,25 @@ app:
     max-video-mb: ${APP_UPLOAD_MAX_VIDEO_MB:120}
     sniff-bytes: ${APP_UPLOAD_SNIFF_BYTES:4096}
     strict-magic: ${APP_UPLOAD_STRICT_MAGIC:true}
+  admin:
+    enabled: ${APP_ADMIN_ENABLED:false}
+    allowed-emails: ${APP_ADMIN_ALLOWED_EMAILS:}
+    access-key: ${APP_ADMIN_ACCESS_KEY:}
+    require-access-key: ${APP_ADMIN_REQUIRE_ACCESS_KEY:true}
+  admin-auth:
+    enabled: ${APP_ADMIN_AUTH_ENABLED:false}
+    username: ${APP_ADMIN_AUTH_USERNAME:}
+    email: ${APP_ADMIN_AUTH_EMAIL:}
+    password-hash: ${APP_ADMIN_AUTH_PASSWORD_HASH:}
+    bootstrap-password: ${APP_ADMIN_AUTH_BOOTSTRAP_PASSWORD:}
+    session-ttl-min: ${APP_ADMIN_AUTH_SESSION_TTL_MIN:180}
+    reset-code-ttl-min: ${APP_ADMIN_AUTH_RESET_CODE_TTL_MIN:10}
+    reset-cooldown-sec: ${APP_ADMIN_AUTH_RESET_COOLDOWN_SEC:60}
+    reset-max-attempts: ${APP_ADMIN_AUTH_RESET_MAX_ATTEMPTS:8}
+    max-failed-logins: ${APP_ADMIN_AUTH_MAX_FAILED_LOGINS:5}
+    lock-minutes: ${APP_ADMIN_AUTH_LOCK_MINUTES:15}
+    cookie-name: ${APP_ADMIN_AUTH_COOKIE_NAME:backdroply_admin}
+    cookie-same-site: ${APP_ADMIN_AUTH_COOKIE_SAME_SITE:Strict}
   queue:
     enabled: ${APP_QUEUE_ENABLED:true}
     name: ${APP_QUEUE_NAME:media.jobs.queue}
@@ -153,3 +172,5 @@ app:
     max-depth: ${APP_QUEUE_MAX_DEPTH:500}
     eta-seconds-image: ${APP_QUEUE_ETA_SECONDS_IMAGE:12}
     eta-seconds-video: ${APP_QUEUE_ETA_SECONDS_VIDEO:45}
+    eta-sample-size: ${APP_QUEUE_ETA_SAMPLE_SIZE:30}
+    eta-min-seconds: ${APP_QUEUE_ETA_MIN_SECONDS:2}

@@ -1,8 +1,8 @@
 package com.fatih.bgremover.api;
 
-import com.fatih.bgremover.config.AppProperties;
 import com.fatih.bgremover.config.CurrentUser;
 import com.fatih.bgremover.service.BillingService;
+import com.fatih.bgremover.service.RuntimeSettingsService;
 import com.fatih.bgremover.service.UserService;
 import jakarta.validation.constraints.NotBlank;
 import java.math.BigDecimal;
@@ -37,12 +37,16 @@ public class BillingController {
 
     private final BillingService billingService;
     private final UserService userService;
-    private final AppProperties appProperties;
+    private final RuntimeSettingsService runtimeSettingsService;
 
-    public BillingController(BillingService billingService, UserService userService, AppProperties appProperties) {
+    public BillingController(
+        BillingService billingService,
+        UserService userService,
+        RuntimeSettingsService runtimeSettingsService
+    ) {
         this.billingService = billingService;
         this.userService = userService;
-        this.appProperties = appProperties;
+        this.runtimeSettingsService = runtimeSettingsService;
     }
 
     @GetMapping("/catalog")
@@ -60,9 +64,9 @@ public class BillingController {
             ))
             .toList();
         return new CatalogResponse(
-            appProperties.getDefaults().getUserTokens(),
-            appProperties.getDefaults().getTokenCostBalanced(),
-            appProperties.getDefaults().getTokenCostUltra(),
+            runtimeSettingsService.intValue(RuntimeSettingsService.KEY_DEFAULT_USER_TOKENS),
+            runtimeSettingsService.intValue(RuntimeSettingsService.KEY_TOKEN_COST_BALANCED),
+            runtimeSettingsService.intValue(RuntimeSettingsService.KEY_TOKEN_COST_ULTRA),
             plans
         );
     }

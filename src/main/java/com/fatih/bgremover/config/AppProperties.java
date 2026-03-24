@@ -1,6 +1,8 @@
 package com.fatih.bgremover.config;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "app")
@@ -20,6 +22,8 @@ public class AppProperties {
     private RateLimit rateLimit = new RateLimit();
     private Upload upload = new Upload();
     private Queue queue = new Queue();
+    private Admin admin = new Admin();
+    private AdminAuth adminAuth = new AdminAuth();
 
     public static class Engine {
         private String baseUrl;
@@ -631,6 +635,8 @@ public class AppProperties {
         private int maxDepth = 500;
         private int etaSecondsImage = 12;
         private int etaSecondsVideo = 45;
+        private int etaSampleSize = 30;
+        private int etaMinSeconds = 2;
 
         public boolean isEnabled() {
             return enabled;
@@ -702,6 +708,181 @@ public class AppProperties {
 
         public void setEtaSecondsVideo(int etaSecondsVideo) {
             this.etaSecondsVideo = etaSecondsVideo;
+        }
+
+        public int getEtaSampleSize() {
+            return etaSampleSize;
+        }
+
+        public void setEtaSampleSize(int etaSampleSize) {
+            this.etaSampleSize = etaSampleSize;
+        }
+
+        public int getEtaMinSeconds() {
+            return etaMinSeconds;
+        }
+
+        public void setEtaMinSeconds(int etaMinSeconds) {
+            this.etaMinSeconds = etaMinSeconds;
+        }
+    }
+
+    public static class Admin {
+        private boolean enabled = false;
+        private List<String> allowedEmails = new ArrayList<>();
+        private String accessKey;
+        private boolean requireAccessKey = true;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public List<String> getAllowedEmails() {
+            return allowedEmails;
+        }
+
+        public void setAllowedEmails(List<String> allowedEmails) {
+            this.allowedEmails = allowedEmails;
+        }
+
+        public String getAccessKey() {
+            return accessKey;
+        }
+
+        public void setAccessKey(String accessKey) {
+            this.accessKey = accessKey;
+        }
+
+        public boolean isRequireAccessKey() {
+            return requireAccessKey;
+        }
+
+        public void setRequireAccessKey(boolean requireAccessKey) {
+            this.requireAccessKey = requireAccessKey;
+        }
+    }
+
+    public static class AdminAuth {
+        private boolean enabled = false;
+        private String username;
+        private String email;
+        private String passwordHash;
+        private String bootstrapPassword;
+        private int sessionTtlMin = 180;
+        private int resetCodeTtlMin = 10;
+        private int resetCooldownSec = 60;
+        private int resetMaxAttempts = 8;
+        private int maxFailedLogins = 5;
+        private int lockMinutes = 15;
+        private String cookieName = "backdroply_admin";
+        private String cookieSameSite = "Strict";
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getUsername() {
+            return username;
+        }
+
+        public void setUsername(String username) {
+            this.username = username;
+        }
+
+        public String getEmail() {
+            return email;
+        }
+
+        public void setEmail(String email) {
+            this.email = email;
+        }
+
+        public String getPasswordHash() {
+            return passwordHash;
+        }
+
+        public void setPasswordHash(String passwordHash) {
+            this.passwordHash = passwordHash;
+        }
+
+        public String getBootstrapPassword() {
+            return bootstrapPassword;
+        }
+
+        public void setBootstrapPassword(String bootstrapPassword) {
+            this.bootstrapPassword = bootstrapPassword;
+        }
+
+        public int getSessionTtlMin() {
+            return sessionTtlMin;
+        }
+
+        public void setSessionTtlMin(int sessionTtlMin) {
+            this.sessionTtlMin = sessionTtlMin;
+        }
+
+        public int getResetCodeTtlMin() {
+            return resetCodeTtlMin;
+        }
+
+        public void setResetCodeTtlMin(int resetCodeTtlMin) {
+            this.resetCodeTtlMin = resetCodeTtlMin;
+        }
+
+        public int getResetCooldownSec() {
+            return resetCooldownSec;
+        }
+
+        public void setResetCooldownSec(int resetCooldownSec) {
+            this.resetCooldownSec = resetCooldownSec;
+        }
+
+        public int getResetMaxAttempts() {
+            return resetMaxAttempts;
+        }
+
+        public void setResetMaxAttempts(int resetMaxAttempts) {
+            this.resetMaxAttempts = resetMaxAttempts;
+        }
+
+        public int getMaxFailedLogins() {
+            return maxFailedLogins;
+        }
+
+        public void setMaxFailedLogins(int maxFailedLogins) {
+            this.maxFailedLogins = maxFailedLogins;
+        }
+
+        public int getLockMinutes() {
+            return lockMinutes;
+        }
+
+        public void setLockMinutes(int lockMinutes) {
+            this.lockMinutes = lockMinutes;
+        }
+
+        public String getCookieName() {
+            return cookieName;
+        }
+
+        public void setCookieName(String cookieName) {
+            this.cookieName = cookieName;
+        }
+
+        public String getCookieSameSite() {
+            return cookieSameSite;
+        }
+
+        public void setCookieSameSite(String cookieSameSite) {
+            this.cookieSameSite = cookieSameSite;
         }
     }
 
@@ -823,5 +1004,21 @@ public class AppProperties {
 
     public void setQueue(Queue queue) {
         this.queue = queue;
+    }
+
+    public Admin getAdmin() {
+        return admin;
+    }
+
+    public void setAdmin(Admin admin) {
+        this.admin = admin;
+    }
+
+    public AdminAuth getAdminAuth() {
+        return adminAuth;
+    }
+
+    public void setAdminAuth(AdminAuth adminAuth) {
+        this.adminAuth = adminAuth;
     }
 }

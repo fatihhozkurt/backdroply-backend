@@ -3,6 +3,8 @@ package com.fatih.bgremover.service;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.fatih.bgremover.config.AppProperties;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 class UploadSecurityServiceTest {
     private UploadSecurityService uploadSecurityService;
+    private RuntimeSettingsService runtimeSettingsService;
 
     @BeforeEach
     void setUp() {
@@ -22,7 +25,10 @@ class UploadSecurityServiceTest {
         upload.setSniffBytes(4096);
         upload.setStrictMagic(true);
         props.setUpload(upload);
-        uploadSecurityService = new UploadSecurityService(props);
+        runtimeSettingsService = mock(RuntimeSettingsService.class);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_UPLOAD_MAX_IMAGE_MB)).thenReturn(15);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_UPLOAD_MAX_VIDEO_MB)).thenReturn(120);
+        uploadSecurityService = new UploadSecurityService(props, runtimeSettingsService);
     }
 
     @Test

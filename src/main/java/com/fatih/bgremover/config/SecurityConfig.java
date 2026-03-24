@@ -56,6 +56,7 @@ public class SecurityConfig {
                     "/actuator/**",
                     "/api/v1/auth/google",
                     "/api/v1/auth/google/mobile",
+                    "/api/v1/admin-auth/**",
                     "/api/v1/support/contact"
                 )
                 .ignoringRequestMatchers(new RequestHeaderRequestMatcher(HttpHeaders.AUTHORIZATION))
@@ -81,6 +82,17 @@ public class SecurityConfig {
                     "/api/v1/auth/google/mobile",
                     "/api/v1/auth/csrf",
                     "/api/v1/auth/logout",
+                    "/api/v1/admin-auth/login",
+                    "/api/v1/admin-auth/logout",
+                    "/api/v1/admin-auth/session",
+                    "/api/v1/admin-auth/config",
+                    "/api/v1/admin-auth/forgot-password",
+                    "/api/v1/admin-auth/reset-password",
+                    "/api/v1/admin-auth/overview",
+                    "/api/v1/admin-auth/trend",
+                    "/api/v1/admin-auth/failures",
+                    "/api/v1/admin-auth/settings",
+                    "/api/v1/admin-auth/audit",
                     "/api/v1/billing/catalog",
                     "/api/v1/billing/webhook",
                     "/api/v1/support/public-info",

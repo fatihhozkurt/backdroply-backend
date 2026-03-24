@@ -33,6 +33,8 @@ class AuthServiceTest {
     private JwtService jwtService;
     @Mock
     private UserService userService;
+    @Mock
+    private RuntimeSettingsService runtimeSettingsService;
 
     private AuthService authService;
 
@@ -46,11 +48,12 @@ class AuthServiceTest {
         privacy.setDeletionPepper("pepper123");
         appProperties.setPrivacy(privacy);
         IdentityHashService identityHashService = new IdentityHashService(appProperties);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_DEFAULT_USER_TOKENS)).thenReturn(5);
         authService = new AuthService(
             googleTokenVerifierService,
             userAccountRepository,
             deletedIdentityRepository,
-            appProperties,
+            runtimeSettingsService,
             identityHashService,
             jwtService,
             userService

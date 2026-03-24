@@ -51,6 +51,12 @@ public class JobRecord {
     @Column(name = "erase_mask_data_url", columnDefinition = "TEXT")
     private String eraseMaskDataUrl;
 
+    @Column(name = "clip_start_sec")
+    private Double clipStartSec;
+
+    @Column(name = "clip_end_sec")
+    private Double clipEndSec;
+
     @Column(nullable = false, length = 16)
     private String quality;
 
@@ -220,6 +226,22 @@ public class JobRecord {
 
     public void setQuality(String quality) {
         this.quality = quality;
+    }
+
+    public Double getClipStartSec() {
+        return clipStartSec;
+    }
+
+    public void setClipStartSec(Double clipStartSec) {
+        this.clipStartSec = clipStartSec;
+    }
+
+    public Double getClipEndSec() {
+        return clipEndSec;
+    }
+
+    public void setClipEndSec(Double clipEndSec) {
+        this.clipEndSec = clipEndSec;
     }
 
     public int getTokenCost() {

@@ -98,3 +98,33 @@ databaseChangeLog:
             encoding: UTF-8
             splitStatements: true
             stripComments: false
+
+  - changeSet:
+      id: 0011-admin-auth
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V11__admin_auth_tables.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0012-runtime-settings
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V12__runtime_settings.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false
+
+  - changeSet:
+      id: 0013-video-clip-range
+      author: backdroply
+      changes:
+        - sqlFile:
+            path: db/migration/V13__jobs_video_clip_range.sql
+            encoding: UTF-8
+            splitStatements: true
+            stripComments: false

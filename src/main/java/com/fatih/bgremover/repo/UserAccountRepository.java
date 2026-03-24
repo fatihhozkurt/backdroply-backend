@@ -11,6 +11,20 @@ import org.springframework.transaction.annotation.Transactional;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, Long> {
     List<UserAccount> findTop500ByGoogleSubHashIsNullAndGoogleSubIsNotNullOrderByIdAsc();
+    long countByCreatedAtAfter(java.time.Instant createdAt);
+    long countByProUntilAfter(java.time.Instant value);
+
+    @Query(
+        value = """
+            select date_trunc('day', created_at) as day_bucket, count(*) as total_users
+            from users
+            where created_at >= :from
+            group by day_bucket
+            order by day_bucket asc
+            """,
+        nativeQuery = true
+    )
+    List<Object[]> dailyUserRegistrationsSince(@Param("from") java.time.Instant from);
 
     @Query(
         value = """

@@ -19,21 +19,24 @@ public class JobRecoveryService implements ApplicationRunner {
     private final AppProperties appProperties;
     private final JobRecordRepository jobRecordRepository;
     private final UserService userService;
+    private final RuntimeSettingsService runtimeSettingsService;
 
     public JobRecoveryService(
         AppProperties appProperties,
         JobRecordRepository jobRecordRepository,
-        UserService userService
+        UserService userService,
+        RuntimeSettingsService runtimeSettingsService
     ) {
         this.appProperties = appProperties;
         this.jobRecordRepository = jobRecordRepository;
         this.userService = userService;
+        this.runtimeSettingsService = runtimeSettingsService;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        int waitMinutes = Math.max(1, appProperties.getDefaults().getStaleJobRefundMinutes());
+        int waitMinutes = Math.max(1, runtimeSettingsService.intValue(RuntimeSettingsService.KEY_STALE_JOB_REFUND_MINUTES));
         Instant cutoff = Instant.now().minusSeconds(waitMinutes * 60L);
         var staleJobs = jobRecordRepository.findByStatusInAndUpdatedAtBefore(
             List.of(JobStatus.QUEUED, JobStatus.PROCESSING, JobStatus.IN_PROGRESS),

@@ -36,6 +36,7 @@ public class MediaController {
         boolean storedInMyMedia,
         long queuePosition,
         long etaSeconds,
+        int progressPercent,
         String errorMessage
     ) {}
     public record FrameResponse(String frameDataUrl, int width, int height) {}
@@ -71,11 +72,22 @@ public class MediaController {
         @RequestPart(value = "quality", required = false) String quality,
         @RequestPart(value = "bgColor", required = false) String bgColor,
         @RequestPart(value = "keepMaskDataUrl", required = false) String keepMaskDataUrl,
-        @RequestPart(value = "eraseMaskDataUrl", required = false) String eraseMaskDataUrl
+        @RequestPart(value = "eraseMaskDataUrl", required = false) String eraseMaskDataUrl,
+        @RequestPart(value = "clipStartSec", required = false) String clipStartSec,
+        @RequestPart(value = "clipEndSec", required = false) String clipEndSec
     ) {
         CurrentUser principal = userService.currentPrincipal(authentication);
         var user = userService.requireUser(principal.getUserId());
-        var result = mediaService.submitVideo(user, file, normalizeQuality(quality), normalizeBgColor(bgColor), keepMaskDataUrl, eraseMaskDataUrl);
+        var result = mediaService.submitVideo(
+            user,
+            file,
+            normalizeQuality(quality),
+            normalizeBgColor(bgColor),
+            keepMaskDataUrl,
+            eraseMaskDataUrl,
+            parseOptionalSeconds(clipStartSec, "clipStartSec"),
+            parseOptionalSeconds(clipEndSec, "clipEndSec")
+        );
         return mapSubmit(result);
     }
 
@@ -136,6 +148,7 @@ public class MediaController {
             status.storedInObjectStorage(),
             status.queuePosition(),
             status.etaSeconds(),
+            status.progressPercent(),
             status.errorMessage()
         );
     }
@@ -165,6 +178,21 @@ public class MediaController {
         return bgColor;
     }
 
+    private Double parseOptionalSeconds(String raw, String fieldName) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            double value = Double.parseDouble(raw);
+            if (!Double.isFinite(value) || value < 0.0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid " + fieldName + " value.");
+            }
+            return value;
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid " + fieldName + " value.");
+        }
+    }
+
     private ProcessResponse mapSubmit(MediaService.SubmitResult result) {
         return new ProcessResponse(
             result.jobId(),
@@ -181,6 +209,7 @@ public class MediaController {
             result.storedInObjectStorage(),
             result.queuePosition(),
             result.etaSeconds(),
+            result.progressPercent(),
             result.errorMessage()
         );
     }

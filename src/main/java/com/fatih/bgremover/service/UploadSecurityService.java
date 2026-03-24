@@ -24,15 +24,20 @@ public class UploadSecurityService {
     );
 
     private final AppProperties appProperties;
+    private final RuntimeSettingsService runtimeSettingsService;
 
-    public UploadSecurityService(AppProperties appProperties) {
+    public UploadSecurityService(AppProperties appProperties, RuntimeSettingsService runtimeSettingsService) {
         this.appProperties = appProperties;
+        this.runtimeSettingsService = runtimeSettingsService;
     }
 
     public void validateImage(MultipartFile file) {
         validateFilePresence(file);
         validateContentType(file, true);
-        validateFileSize(file, Math.max(1, appProperties.getUpload().getMaxImageMb()));
+        validateFileSize(
+            file,
+            Math.max(1, runtimeSettingsService.intValue(RuntimeSettingsService.KEY_UPLOAD_MAX_IMAGE_MB))
+        );
         byte[] head = readHead(file, Math.max(256, appProperties.getUpload().getSniffBytes()));
         assertNoScriptPayload(head);
         if (appProperties.getUpload().isStrictMagic() && !isKnownImage(head)) {
@@ -43,7 +48,10 @@ public class UploadSecurityService {
     public void validateVideo(MultipartFile file) {
         validateFilePresence(file);
         validateContentType(file, false);
-        validateFileSize(file, Math.max(1, appProperties.getUpload().getMaxVideoMb()));
+        validateFileSize(
+            file,
+            Math.max(1, runtimeSettingsService.intValue(RuntimeSettingsService.KEY_UPLOAD_MAX_VIDEO_MB))
+        );
         byte[] head = readHead(file, Math.max(256, appProperties.getUpload().getSniffBytes()));
         assertNoScriptPayload(head);
         if (appProperties.getUpload().isStrictMagic() && !isKnownVideo(head)) {

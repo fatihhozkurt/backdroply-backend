@@ -1,6 +1,5 @@
 package com.fatih.bgremover.service;
 
-import com.fatih.bgremover.config.AppProperties;
 import com.fatih.bgremover.config.JwtService;
 import com.fatih.bgremover.domain.UserAccount;
 import com.fatih.bgremover.repo.DeletedIdentityRepository;
@@ -17,7 +16,7 @@ public class AuthService {
     private final GoogleTokenVerifierService googleTokenVerifierService;
     private final UserAccountRepository userAccountRepository;
     private final DeletedIdentityRepository deletedIdentityRepository;
-    private final AppProperties appProperties;
+    private final RuntimeSettingsService runtimeSettingsService;
     private final IdentityHashService identityHashService;
     private final JwtService jwtService;
     private final UserService userService;
@@ -26,7 +25,7 @@ public class AuthService {
         GoogleTokenVerifierService googleTokenVerifierService,
         UserAccountRepository userAccountRepository,
         DeletedIdentityRepository deletedIdentityRepository,
-        AppProperties appProperties,
+        RuntimeSettingsService runtimeSettingsService,
         IdentityHashService identityHashService,
         JwtService jwtService,
         UserService userService
@@ -34,7 +33,7 @@ public class AuthService {
         this.googleTokenVerifierService = googleTokenVerifierService;
         this.userAccountRepository = userAccountRepository;
         this.deletedIdentityRepository = deletedIdentityRepository;
-        this.appProperties = appProperties;
+        this.runtimeSettingsService = runtimeSettingsService;
         this.identityHashService = identityHashService;
         this.jwtService = jwtService;
         this.userService = userService;
@@ -50,7 +49,8 @@ public class AuthService {
         boolean isNew = user.getId() == null;
         if (isNew) {
             boolean wasDeletedBefore = deletedIdentityRepository.existsByGoogleSubHash(googleSubHash);
-            user.setTokenBalance(wasDeletedBefore ? 0 : appProperties.getDefaults().getUserTokens());
+            int defaultTokens = runtimeSettingsService.intValue(RuntimeSettingsService.KEY_DEFAULT_USER_TOKENS);
+            user.setTokenBalance(wasDeletedBefore ? 0 : defaultTokens);
         }
         user.setGoogleSubHash(googleSubHash);
         // Legacy plaintext google_sub column is kept only for backward compatibility.

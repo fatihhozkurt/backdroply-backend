@@ -2,6 +2,7 @@ package com.fatih.bgremover.config;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
@@ -34,6 +35,8 @@ public class StartupConfigValidator implements ApplicationRunner {
         validatePayment(violations);
         validateStorage(violations);
         validateQueue(violations);
+        validateAdmin(violations);
+        validateAdminAuth(violations);
 
         if (!violations.isEmpty()) {
             StringBuilder message = new StringBuilder("Strict startup validation failed:");
@@ -184,6 +187,85 @@ public class StartupConfigValidator implements ApplicationRunner {
         }
         if (trim(queue.getRoutingKey()).isBlank()) {
             violations.add("APP_QUEUE_ROUTING_KEY is required when queue mode is enabled.");
+        }
+        if (queue.getConsumers() <= 0) {
+            violations.add("APP_QUEUE_CONSUMERS must be >= 1 when queue mode is enabled.");
+        }
+        if (queue.getMaxDepth() <= 0) {
+            violations.add("APP_QUEUE_MAX_DEPTH must be >= 1 when queue mode is enabled.");
+        }
+        if (queue.getEtaSecondsImage() <= 0 || queue.getEtaSecondsVideo() <= 0) {
+            violations.add("APP_QUEUE_ETA_SECONDS_IMAGE and APP_QUEUE_ETA_SECONDS_VIDEO must be >= 1.");
+        }
+        if (queue.getEtaSampleSize() <= 0) {
+            violations.add("APP_QUEUE_ETA_SAMPLE_SIZE must be >= 1.");
+        }
+        if (queue.getEtaMinSeconds() <= 0) {
+            violations.add("APP_QUEUE_ETA_MIN_SECONDS must be >= 1.");
+        }
+    }
+
+    private void validateAdmin(List<String> violations) {
+        AppProperties.Admin admin = appProperties.getAdmin();
+        if (admin == null || !admin.isEnabled()) {
+            return;
+        }
+        List<String> emails = admin.getAllowedEmails() == null
+            ? List.of()
+            : admin.getAllowedEmails().stream()
+                .map(this::trim)
+                .filter(s -> !s.isBlank())
+                .collect(Collectors.toList());
+        if (emails.isEmpty()) {
+            violations.add("APP_ADMIN_ALLOWED_EMAILS must include at least one admin email when admin panel is enabled.");
+        }
+        if (admin.isRequireAccessKey()) {
+            String accessKey = trim(admin.getAccessKey());
+            if (accessKey.isBlank() || accessKey.length() < 24 || looksLikePlaceholder(accessKey)) {
+                violations.add("APP_ADMIN_ACCESS_KEY must be strong and non-placeholder (>= 24 chars) when APP_ADMIN_REQUIRE_ACCESS_KEY=true.");
+            }
+        }
+    }
+
+    private void validateAdminAuth(List<String> violations) {
+        AppProperties.AdminAuth adminAuth = appProperties.getAdminAuth();
+        if (adminAuth == null || !adminAuth.isEnabled()) {
+            return;
+        }
+        String username = trim(adminAuth.getUsername());
+        String email = trim(adminAuth.getEmail());
+        String passwordHash = trim(adminAuth.getPasswordHash());
+        String bootstrapPassword = trim(adminAuth.getBootstrapPassword());
+
+        if (username.isBlank() || username.length() < 4) {
+            violations.add("APP_ADMIN_AUTH_USERNAME must be set and at least 4 chars.");
+        }
+        if (email.isBlank() || !email.contains("@")) {
+            violations.add("APP_ADMIN_AUTH_EMAIL must be a valid email.");
+        }
+        if (adminAuth.getSessionTtlMin() <= 0 || adminAuth.getSessionTtlMin() > 1440) {
+            violations.add("APP_ADMIN_AUTH_SESSION_TTL_MIN must be between 1 and 1440.");
+        }
+        if (adminAuth.getResetCodeTtlMin() <= 0 || adminAuth.getResetCodeTtlMin() > 60) {
+            violations.add("APP_ADMIN_AUTH_RESET_CODE_TTL_MIN must be between 1 and 60.");
+        }
+        if (adminAuth.getResetMaxAttempts() <= 0 || adminAuth.getResetMaxAttempts() > 20) {
+            violations.add("APP_ADMIN_AUTH_RESET_MAX_ATTEMPTS must be between 1 and 20.");
+        }
+        if (adminAuth.getMaxFailedLogins() <= 0 || adminAuth.getMaxFailedLogins() > 20) {
+            violations.add("APP_ADMIN_AUTH_MAX_FAILED_LOGINS must be between 1 and 20.");
+        }
+        if (adminAuth.getLockMinutes() <= 0 || adminAuth.getLockMinutes() > 1440) {
+            violations.add("APP_ADMIN_AUTH_LOCK_MINUTES must be between 1 and 1440.");
+        }
+        if (passwordHash.isBlank() && bootstrapPassword.isBlank()) {
+            violations.add("APP_ADMIN_AUTH_PASSWORD_HASH or APP_ADMIN_AUTH_BOOTSTRAP_PASSWORD must be set.");
+        }
+        if (!passwordHash.isBlank() && !passwordHash.matches("^\\$2[aby]\\$.+")) {
+            violations.add("APP_ADMIN_AUTH_PASSWORD_HASH must be a valid BCrypt hash.");
+        }
+        if (!bootstrapPassword.isBlank() && bootstrapPassword.length() < 12) {
+            violations.add("APP_ADMIN_AUTH_BOOTSTRAP_PASSWORD must be at least 12 chars.");
         }
     }
 

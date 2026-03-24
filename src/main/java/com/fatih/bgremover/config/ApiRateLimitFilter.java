@@ -76,6 +76,9 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         if (path.equals("/api/v1/support/contact")) {
             return appProperties.getRateLimit().getAuthPerMinute();
         }
+        if (path.startsWith("/api/v1/admin-auth/")) {
+            return appProperties.getRateLimit().getAuthPerMinute();
+        }
         if (path.startsWith("/api/v1/auth/")) {
             return appProperties.getRateLimit().getAuthPerMinute();
         }
@@ -100,6 +103,9 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         }
         if (path.equals("/api/v1/support/contact")) {
             return "support-contact";
+        }
+        if (path.startsWith("/api/v1/admin-auth/")) {
+            return "admin-auth";
         }
         if (path.startsWith("/api/v1/auth/")) {
             return "auth";

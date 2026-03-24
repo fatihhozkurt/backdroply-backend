@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doNothing;
@@ -24,6 +25,7 @@ import com.fatih.bgremover.repo.JobRecordRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.Semaphore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,6 +53,8 @@ class MediaServiceTest {
     private UploadSecurityService uploadSecurityService;
     @Mock
     private RabbitTemplate rabbitTemplate;
+    @Mock
+    private RuntimeSettingsService runtimeSettingsService;
 
     private MediaService mediaService;
 
@@ -63,6 +67,12 @@ class MediaServiceTest {
         defaults.setMaxInFlightProcessJobs(1);
         defaults.setInFlightAcquireTimeoutMs(0);
         appProperties.setDefaults(defaults);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_TOKEN_COST_BALANCED)).thenReturn(1);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_TOKEN_COST_ULTRA)).thenReturn(2);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_QUEUE_MAX_DEPTH)).thenReturn(500);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_QUEUE_ETA_SECONDS_IMAGE)).thenReturn(20);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_QUEUE_ETA_SECONDS_VIDEO)).thenReturn(45);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_QUEUE_ETA_MIN_SECONDS)).thenReturn(2);
         mediaService = new MediaService(
             appProperties,
             jobRecordRepository,
@@ -70,7 +80,8 @@ class MediaServiceTest {
             engineClient,
             storageService,
             uploadSecurityService,
-            rabbitTemplate
+            rabbitTemplate,
+            runtimeSettingsService
         );
     }
 
@@ -209,5 +220,121 @@ class MediaServiceTest {
         verify(jobRecordRepository, times(1))
             .transitionStatusIfCurrent(eq(321L), eq(JobStatus.QUEUED), eq(JobStatus.PROCESSING), any(Instant.class));
         verify(jobRecordRepository, never()).findById(321L);
+    }
+
+    @Test
+    void jobStatus_whenQueued_usesDynamicEtaWithQueueAndActiveBacklog() {
+        UserAccount user = new UserAccount();
+        ReflectionTestUtils.setField(user, "id", 42L);
+
+        JobRecord queued = new JobRecord();
+        ReflectionTestUtils.setField(queued, "id", 900L);
+        queued.setUser(user);
+        queued.setMediaType(MediaType.IMAGE);
+        queued.setStatus(JobStatus.QUEUED);
+
+        Instant createdAt = Instant.now();
+        ReflectionTestUtils.setField(queued, "createdAt", createdAt);
+
+        JobRecord activeProcessing = new JobRecord();
+        activeProcessing.setMediaType(MediaType.VIDEO);
+        activeProcessing.setStatus(JobStatus.PROCESSING);
+        activeProcessing.setStartedAt(Instant.now().minusSeconds(10));
+
+        JobRecord img1 = successSample(MediaType.IMAGE, 20);
+        JobRecord img2 = successSample(MediaType.IMAGE, 22);
+        JobRecord vid1 = successSample(MediaType.VIDEO, 40);
+        JobRecord vid2 = successSample(MediaType.VIDEO, 42);
+
+        UserAccount refreshed = new UserAccount();
+        ReflectionTestUtils.setField(refreshed, "id", 42L);
+        refreshed.setTokenBalance(7);
+
+        when(jobRecordRepository.findByIdAndUserId(900L, 42L)).thenReturn(Optional.of(queued));
+        when(userService.requireUser(42L)).thenReturn(refreshed);
+        when(jobRecordRepository.countByStatusAndCreatedAtLessThanEqual(JobStatus.QUEUED, createdAt)).thenReturn(3L);
+        when(jobRecordRepository.findTop30ByMediaTypeAndStatusAndStartedAtIsNotNullAndFinishedAtIsNotNullOrderByFinishedAtDesc(MediaType.IMAGE, JobStatus.SUCCESS))
+            .thenReturn(List.of(img1, img2));
+        when(jobRecordRepository.findTop30ByMediaTypeAndStatusAndStartedAtIsNotNullAndFinishedAtIsNotNullOrderByFinishedAtDesc(MediaType.VIDEO, JobStatus.SUCCESS))
+            .thenReturn(List.of(vid1, vid2));
+        when(jobRecordRepository.findByStatusInOrderByStartedAtAscCreatedAtAsc(anyList())).thenReturn(List.of(activeProcessing));
+
+        MediaService.JobStatusResult result = mediaService.jobStatus(user, 900L);
+
+        assertEquals("queued", result.status());
+        assertEquals(2L, result.queuePosition());
+        assertTrue(result.etaSeconds() >= 56 && result.etaSeconds() <= 60);
+    }
+
+    @Test
+    void jobStatus_whenProcessing_returnsRemainingTimeBasedOnElapsedDuration() {
+        UserAccount user = new UserAccount();
+        ReflectionTestUtils.setField(user, "id", 42L);
+
+        JobRecord processing = new JobRecord();
+        ReflectionTestUtils.setField(processing, "id", 901L);
+        processing.setUser(user);
+        processing.setMediaType(MediaType.IMAGE);
+        processing.setStatus(JobStatus.PROCESSING);
+        processing.setStartedAt(Instant.now().minusSeconds(6));
+
+        UserAccount refreshed = new UserAccount();
+        ReflectionTestUtils.setField(refreshed, "id", 42L);
+        refreshed.setTokenBalance(6);
+
+        when(jobRecordRepository.findByIdAndUserId(901L, 42L)).thenReturn(Optional.of(processing));
+        when(userService.requireUser(42L)).thenReturn(refreshed);
+        when(jobRecordRepository.findTop30ByMediaTypeAndStatusAndStartedAtIsNotNullAndFinishedAtIsNotNullOrderByFinishedAtDesc(MediaType.IMAGE, JobStatus.SUCCESS))
+            .thenReturn(List.of(successSample(MediaType.IMAGE, 20), successSample(MediaType.IMAGE, 20)));
+        when(jobRecordRepository.findTop30ByMediaTypeAndStatusAndStartedAtIsNotNullAndFinishedAtIsNotNullOrderByFinishedAtDesc(MediaType.VIDEO, JobStatus.SUCCESS))
+            .thenReturn(List.of(successSample(MediaType.VIDEO, 45), successSample(MediaType.VIDEO, 45)));
+
+        MediaService.JobStatusResult result = mediaService.jobStatus(user, 901L);
+
+        assertEquals("processing", result.status());
+        assertEquals(0L, result.queuePosition());
+        assertTrue(result.etaSeconds() >= 12 && result.etaSeconds() <= 16);
+    }
+
+    @Test
+    void jobStatus_whenNoRecentSamples_fallsBackToConfiguredEta() {
+        UserAccount user = new UserAccount();
+        ReflectionTestUtils.setField(user, "id", 42L);
+
+        JobRecord queuedVideo = new JobRecord();
+        ReflectionTestUtils.setField(queuedVideo, "id", 902L);
+        queuedVideo.setUser(user);
+        queuedVideo.setMediaType(MediaType.VIDEO);
+        queuedVideo.setStatus(JobStatus.QUEUED);
+        ReflectionTestUtils.setField(queuedVideo, "createdAt", Instant.now());
+
+        UserAccount refreshed = new UserAccount();
+        ReflectionTestUtils.setField(refreshed, "id", 42L);
+        refreshed.setTokenBalance(9);
+
+        when(jobRecordRepository.findByIdAndUserId(902L, 42L)).thenReturn(Optional.of(queuedVideo));
+        when(userService.requireUser(42L)).thenReturn(refreshed);
+        when(jobRecordRepository.countByStatusAndCreatedAtLessThanEqual(eq(JobStatus.QUEUED), any(Instant.class))).thenReturn(1L);
+        when(jobRecordRepository.findTop30ByMediaTypeAndStatusAndStartedAtIsNotNullAndFinishedAtIsNotNullOrderByFinishedAtDesc(MediaType.IMAGE, JobStatus.SUCCESS))
+            .thenReturn(List.of());
+        when(jobRecordRepository.findTop30ByMediaTypeAndStatusAndStartedAtIsNotNullAndFinishedAtIsNotNullOrderByFinishedAtDesc(MediaType.VIDEO, JobStatus.SUCCESS))
+            .thenReturn(List.of());
+        when(jobRecordRepository.findByStatusInOrderByStartedAtAscCreatedAtAsc(anyList())).thenReturn(List.of());
+
+        MediaService.JobStatusResult result = mediaService.jobStatus(user, 902L);
+
+        assertEquals("queued", result.status());
+        assertEquals(0L, result.queuePosition());
+        assertEquals(45L, result.etaSeconds());
+    }
+
+    private static JobRecord successSample(MediaType mediaType, long durationSeconds) {
+        JobRecord row = new JobRecord();
+        row.setMediaType(mediaType);
+        row.setStatus(JobStatus.SUCCESS);
+        Instant started = Instant.parse("2026-03-01T00:00:00Z");
+        row.setStartedAt(started);
+        row.setFinishedAt(started.plusSeconds(durationSeconds));
+        return row;
     }
 }

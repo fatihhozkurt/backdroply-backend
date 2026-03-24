@@ -10,9 +10,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -27,6 +30,7 @@ import org.springframework.http.HttpStatus;
 
 @Service
 public class EngineClient {
+    private static final Logger log = LoggerFactory.getLogger(EngineClient.class);
     public record EngineProcessResult(String jobId, String outputName, String outputMime, int qcSuspectFrames) {}
     public record EngineFrameResult(String framePngBase64, int width, int height) {}
     public record DownloadPayload(byte[] bytes, String filename, String mime) {}
@@ -58,7 +62,17 @@ public class EngineClient {
         String eraseMaskDataUrl,
         boolean watermarkEnabled
     ) {
-        return process("/v1/process/image", file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, watermarkEnabled);
+        return process(
+            "/v1/process/image",
+            file,
+            quality,
+            bgColor,
+            keepMaskDataUrl,
+            eraseMaskDataUrl,
+            watermarkEnabled,
+            null,
+            null
+        );
     }
 
     public EngineProcessResult processVideo(
@@ -67,9 +81,21 @@ public class EngineClient {
         String bgColor,
         String keepMaskDataUrl,
         String eraseMaskDataUrl,
-        boolean watermarkEnabled
+        boolean watermarkEnabled,
+        Double clipStartSec,
+        Double clipEndSec
     ) {
-        return process("/v1/process/video", file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, watermarkEnabled);
+        return process(
+            "/v1/process/video",
+            file,
+            quality,
+            bgColor,
+            keepMaskDataUrl,
+            eraseMaskDataUrl,
+            watermarkEnabled,
+            clipStartSec,
+            clipEndSec
+        );
     }
 
     private EngineProcessResult process(
@@ -79,8 +105,22 @@ public class EngineClient {
         String bgColor,
         String keepMaskDataUrl,
         String eraseMaskDataUrl,
-        boolean watermarkEnabled
+        boolean watermarkEnabled,
+        Double clipStartSec,
+        Double clipEndSec
     ) {
+        Instant startedAt = Instant.now();
+        log.info(
+            "engine.process.start path={} quality={} bgColor={} watermark={} clipStartSec={} clipEndSec={} fileName={} fileSize={}",
+            path,
+            quality,
+            bgColor,
+            watermarkEnabled,
+            clipStartSec,
+            clipEndSec,
+            file == null ? null : file.getOriginalFilename(),
+            file == null ? null : file.getSize()
+        );
         MultipartBodyBuilder builder = new MultipartBodyBuilder();
         builder.part("quality", quality == null ? "ultra" : quality);
         builder.part("bg_color", bgColor == null ? "transparent" : bgColor);
@@ -90,6 +130,12 @@ public class EngineClient {
         }
         if (eraseMaskDataUrl != null && !eraseMaskDataUrl.isBlank()) {
             builder.part("erase_mask_data_url", eraseMaskDataUrl);
+        }
+        if (clipStartSec != null) {
+            builder.part("clip_start_sec", String.valueOf(clipStartSec));
+        }
+        if (clipEndSec != null) {
+            builder.part("clip_end_sec", String.valueOf(clipEndSec));
         }
         try {
             InputStreamResource resource = new InputStreamResource(file.getInputStream()) {
@@ -109,20 +155,31 @@ public class EngineClient {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot read uploaded file.");
         }
 
-        Map<?, ?> response = webClient.post()
-            .uri(path)
-            .header("X-Engine-Token", appProperties.getEngine().getSharedToken())
-            .contentType(MediaType.MULTIPART_FORM_DATA)
-            .body(BodyInserters.fromMultipartData(builder.build()))
-            .retrieve()
-            .bodyToMono(Map.class)
-            .timeout(engineProcessTimeout)
-            .onErrorMap(WebClientResponseException.class, this::mapEngineError)
-            .onErrorMap(
-                ex -> !(ex instanceof ResponseStatusException),
-                ex -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Engine processing failed: " + ex.getMessage())
-            )
-            .block();
+        Map<?, ?> response;
+        try {
+            response = webClient.post()
+                .uri(path)
+                .header("X-Engine-Token", appProperties.getEngine().getSharedToken())
+                .contentType(MediaType.MULTIPART_FORM_DATA)
+                .body(BodyInserters.fromMultipartData(builder.build()))
+                .retrieve()
+                .bodyToMono(Map.class)
+                .timeout(engineProcessTimeout)
+                .onErrorMap(WebClientResponseException.class, this::mapEngineError)
+                .onErrorMap(
+                    ex -> !(ex instanceof ResponseStatusException),
+                    ex -> new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Engine processing failed: " + ex.getMessage())
+                )
+                .block();
+        } catch (RuntimeException ex) {
+            log.warn(
+                "engine.process.failed path={} elapsedMs={} reason={}",
+                path,
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                ex.getMessage()
+            );
+            throw ex;
+        }
 
         if (response == null || response.get("job_id") == null) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Engine returned invalid response.");
@@ -132,12 +189,21 @@ public class EngineClient {
         if (qcObj != null) {
             qc = Integer.parseInt(String.valueOf(qcObj));
         }
-        return new EngineProcessResult(
+        EngineProcessResult out = new EngineProcessResult(
             String.valueOf(response.get("job_id")),
             String.valueOf(response.get("output_name")),
             String.valueOf(response.get("output_mime")),
             qc
         );
+        log.info(
+            "engine.process.done path={} elapsedMs={} engineJobId={} outputName={} qcSuspectFrames={}",
+            path,
+            Duration.between(startedAt, Instant.now()).toMillis(),
+            out.jobId(),
+            out.outputName(),
+            out.qcSuspectFrames()
+        );
+        return out;
     }
 
     public EngineFrameResult extractFrame(MultipartFile file, double timeSec) {

@@ -26,6 +26,8 @@ class JobRecoveryServiceTest {
     private JobRecordRepository jobRecordRepository;
     @Mock
     private UserService userService;
+    @Mock
+    private RuntimeSettingsService runtimeSettingsService;
 
     private JobRecoveryService jobRecoveryService;
 
@@ -33,7 +35,8 @@ class JobRecoveryServiceTest {
     void setUp() {
         AppProperties appProperties = new AppProperties();
         appProperties.getDefaults().setStaleJobRefundMinutes(15);
-        jobRecoveryService = new JobRecoveryService(appProperties, jobRecordRepository, userService);
+        when(runtimeSettingsService.intValue(RuntimeSettingsService.KEY_STALE_JOB_REFUND_MINUTES)).thenReturn(15);
+        jobRecoveryService = new JobRecoveryService(appProperties, jobRecordRepository, userService, runtimeSettingsService);
     }
 
     @Test

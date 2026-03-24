@@ -7,7 +7,9 @@ import com.fatih.bgremover.domain.MediaType;
 import com.fatih.bgremover.domain.UserAccount;
 import com.fatih.bgremover.repo.JobRecordRepository;
 import java.io.InputStream;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Semaphore;
@@ -20,9 +22,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class MediaService {
+    private static final Logger log = LoggerFactory.getLogger(MediaService.class);
     private static final int MY_MEDIA_MAX_ITEMS = 10;
 
     public record ProcessResult(
@@ -51,6 +56,7 @@ public class MediaService {
         boolean storedInObjectStorage,
         long queuePosition,
         long etaSeconds,
+        int progressPercent,
         String errorMessage
     ) {}
 
@@ -67,6 +73,7 @@ public class MediaService {
         boolean storedInObjectStorage,
         long queuePosition,
         long etaSeconds,
+        int progressPercent,
         String errorMessage
     ) {}
 
@@ -83,7 +90,9 @@ public class MediaService {
         String bgColor,
         String keepMaskDataUrl,
         String eraseMaskDataUrl,
-        boolean watermarkApplied
+        boolean watermarkApplied,
+        Double clipStartSec,
+        Double clipEndSec
     ) {}
 
     private final AppProperties appProperties;
@@ -93,6 +102,7 @@ public class MediaService {
     private final StorageService storageService;
     private final UploadSecurityService uploadSecurityService;
     private final RabbitTemplate rabbitTemplate;
+    private final RuntimeSettingsService runtimeSettingsService;
     private final Semaphore inFlightProcessSemaphore;
     private final int inFlightAcquireTimeoutMs;
 
@@ -103,7 +113,8 @@ public class MediaService {
         EngineClient engineClient,
         StorageService storageService,
         UploadSecurityService uploadSecurityService,
-        RabbitTemplate rabbitTemplate
+        RabbitTemplate rabbitTemplate,
+        RuntimeSettingsService runtimeSettingsService
     ) {
         this.appProperties = appProperties;
         this.jobRecordRepository = jobRecordRepository;
@@ -112,6 +123,7 @@ public class MediaService {
         this.storageService = storageService;
         this.uploadSecurityService = uploadSecurityService;
         this.rabbitTemplate = rabbitTemplate;
+        this.runtimeSettingsService = runtimeSettingsService;
         this.inFlightProcessSemaphore = new Semaphore(
             Math.max(1, appProperties.getDefaults().getMaxInFlightProcessJobs()),
             true
@@ -128,7 +140,7 @@ public class MediaService {
         String eraseMaskDataUrl
     ) {
         uploadSecurityService.validateImage(file);
-        return processInternal(user, MediaType.IMAGE, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl);
+        return processInternal(user, MediaType.IMAGE, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, null, null);
     }
 
     public ProcessResult processVideo(
@@ -137,10 +149,12 @@ public class MediaService {
         String quality,
         String bgColor,
         String keepMaskDataUrl,
-        String eraseMaskDataUrl
+        String eraseMaskDataUrl,
+        Double clipStartSec,
+        Double clipEndSec
     ) {
         uploadSecurityService.validateVideo(file);
-        return processInternal(user, MediaType.VIDEO, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl);
+        return processInternal(user, MediaType.VIDEO, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, clipStartSec, clipEndSec);
     }
 
     public SubmitResult submitImage(
@@ -152,7 +166,7 @@ public class MediaService {
         String eraseMaskDataUrl
     ) {
         uploadSecurityService.validateImage(file);
-        return submitInternal(user, MediaType.IMAGE, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl);
+        return submitInternal(user, MediaType.IMAGE, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, null, null);
     }
 
     public SubmitResult submitVideo(
@@ -161,10 +175,12 @@ public class MediaService {
         String quality,
         String bgColor,
         String keepMaskDataUrl,
-        String eraseMaskDataUrl
+        String eraseMaskDataUrl,
+        Double clipStartSec,
+        Double clipEndSec
     ) {
         uploadSecurityService.validateVideo(file);
-        return submitInternal(user, MediaType.VIDEO, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl);
+        return submitInternal(user, MediaType.VIDEO, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, clipStartSec, clipEndSec);
     }
 
     public EngineClient.EngineFrameResult extractVideoFrame(MultipartFile file, double timeSec) {
@@ -224,10 +240,20 @@ public class MediaService {
         if (!appProperties.getQueue().isEnabled()) {
             return;
         }
+        Instant startedAt = Instant.now();
         QueueJobPayload payload = claimQueuedJob(jobId);
         if (payload == null) {
             return;
         }
+        log.info(
+            "media.queued.start jobId={} userId={} mediaType={} quality={} clipStartSec={} clipEndSec={}",
+            payload.jobId(),
+            payload.userId(),
+            payload.mediaType(),
+            payload.quality(),
+            payload.clipStartSec(),
+            payload.clipEndSec()
+        );
         try {
             if (payload.inputObjectKey() == null || payload.inputObjectKey().isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing queued input artifact.");
@@ -255,7 +281,9 @@ public class MediaService {
                         payload.bgColor(),
                         payload.keepMaskDataUrl(),
                         payload.eraseMaskDataUrl(),
-                        payload.watermarkApplied()
+                        payload.watermarkApplied(),
+                        payload.clipStartSec(),
+                        payload.clipEndSec()
                     );
 
             StorageService.UploadResult upload = null;
@@ -270,9 +298,31 @@ public class MediaService {
                 );
             }
             markQueuedSuccess(payload.jobId(), result, upload);
+            log.info(
+                "media.queued.done jobId={} mediaType={} elapsedMs={} engineJobId={} qcSuspectFrames={}",
+                payload.jobId(),
+                payload.mediaType(),
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                result.jobId(),
+                result.qcSuspectFrames()
+            );
         } catch (ResponseStatusException ex) {
+            log.warn(
+                "media.queued.failed jobId={} mediaType={} elapsedMs={} reason={}",
+                payload.jobId(),
+                payload.mediaType(),
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                ex.getReason()
+            );
             failAndRefund(payload.jobId(), ex.getReason() == null ? "Processing failed." : ex.getReason());
         } catch (Exception ex) {
+            log.warn(
+                "media.queued.failed jobId={} mediaType={} elapsedMs={} reason={}",
+                payload.jobId(),
+                payload.mediaType(),
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                ex.getMessage()
+            );
             failAndRefund(payload.jobId(), "Processing failed.");
         }
     }
@@ -284,12 +334,33 @@ public class MediaService {
         String quality,
         String bgColor,
         String keepMaskDataUrl,
-        String eraseMaskDataUrl
+        String eraseMaskDataUrl,
+        Double clipStartSec,
+        Double clipEndSec
     ) {
+        Instant startedAt = Instant.now();
+        log.info(
+            "media.submit.start userId={} mediaType={} quality={} bgColor={} clipStartSec={} clipEndSec={} queueEnabled={} storageEnabled={}",
+            user.getId(),
+            mediaType,
+            quality,
+            bgColor,
+            clipStartSec,
+            clipEndSec,
+            appProperties.getQueue().isEnabled(),
+            storageService.isEnabled()
+        );
         if (!appProperties.getQueue().isEnabled()) {
             ProcessResult sync = mediaType == MediaType.IMAGE
                 ? processImage(user, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl)
-                : processVideo(user, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl);
+                : processVideo(user, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, clipStartSec, clipEndSec);
+            log.info(
+                "media.submit.sync_done userId={} mediaType={} elapsedMs={} jobId={}",
+                user.getId(),
+                mediaType,
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                sync.jobId()
+            );
             return new SubmitResult(
                 sync.jobId(),
                 sync.mediaType(),
@@ -304,6 +375,7 @@ public class MediaService {
                 sync.storedInObjectStorage(),
                 0,
                 0,
+                100,
                 null
             );
         }
@@ -311,7 +383,14 @@ public class MediaService {
         if (!storageService.isEnabled()) {
             ProcessResult sync = mediaType == MediaType.IMAGE
                 ? processImage(user, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl)
-                : processVideo(user, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl);
+                : processVideo(user, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, clipStartSec, clipEndSec);
+            log.info(
+                "media.submit.sync_done userId={} mediaType={} elapsedMs={} jobId={} reason=storage_disabled",
+                user.getId(),
+                mediaType,
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                sync.jobId()
+            );
             return new SubmitResult(
                 sync.jobId(),
                 sync.mediaType(),
@@ -326,18 +405,32 @@ public class MediaService {
                 sync.storedInObjectStorage(),
                 0,
                 0,
+                100,
                 null
             );
         }
 
         int activeDepth = (int) (jobRecordRepository.countByStatus(JobStatus.QUEUED) + jobRecordRepository.countByStatus(JobStatus.PROCESSING));
-        if (activeDepth >= Math.max(1, appProperties.getQueue().getMaxDepth())) {
+        int maxDepth = Math.max(1, runtimeSettingsService.intValue(RuntimeSettingsService.KEY_QUEUE_MAX_DEPTH));
+        if (activeDepth >= maxDepth) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Processing queue is full. Retry shortly.");
         }
 
         int tokenCost = tokenCost(quality);
         boolean watermarkApplied = !userService.hasProAccess(user);
-        JobRecord queued = reserveQueuedJob(user, mediaType, file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, tokenCost, watermarkApplied);
+        JobRecord queued = reserveQueuedJob(
+            user,
+            mediaType,
+            file,
+            quality,
+            bgColor,
+            keepMaskDataUrl,
+            eraseMaskDataUrl,
+            tokenCost,
+            watermarkApplied,
+            clipStartSec,
+            clipEndSec
+        );
         try {
             byte[] inputBytes = file.getBytes();
             StorageService.UploadResult inputUpload = storageService.uploadInput(
@@ -353,6 +446,17 @@ public class MediaService {
             JobRecord refreshed = jobRecordRepository.findById(queued.getId()).orElse(queued);
             long queuePosition = queueAheadCount(refreshed);
             long etaSeconds = estimateEtaSeconds(refreshed, queuePosition);
+            int progressPercent = computeProgressPercent(refreshed, etaSeconds);
+            log.info(
+                "media.submit.queued userId={} mediaType={} elapsedMs={} jobId={} queuePosition={} etaSeconds={} tokenCost={}",
+                user.getId(),
+                mediaType,
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                queued.getId(),
+                queuePosition,
+                etaSeconds,
+                tokenCost
+            );
             return new SubmitResult(
                 queued.getId(),
                 mediaType.name().toLowerCase(),
@@ -367,13 +471,30 @@ public class MediaService {
                 false,
                 queuePosition,
                 etaSeconds,
+                progressPercent,
                 null
             );
         } catch (Exception ex) {
             failAndRefund(queued.getId(), ex.getMessage());
             if (ex instanceof ResponseStatusException rse) {
+                log.warn(
+                    "media.submit.failed userId={} mediaType={} elapsedMs={} jobId={} reason={}",
+                    user.getId(),
+                    mediaType,
+                    Duration.between(startedAt, Instant.now()).toMillis(),
+                    queued.getId(),
+                    rse.getReason()
+                );
                 throw rse;
             }
+            log.warn(
+                "media.submit.failed userId={} mediaType={} elapsedMs={} jobId={} reason={}",
+                user.getId(),
+                mediaType,
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                queued.getId(),
+                ex.getMessage()
+            );
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Unable to queue processing job.");
         }
     }
@@ -385,18 +506,39 @@ public class MediaService {
         String quality,
         String bgColor,
         String keepMaskDataUrl,
-        String eraseMaskDataUrl
+        String eraseMaskDataUrl,
+        Double clipStartSec,
+        Double clipEndSec
     ) {
+        Instant startedAt = Instant.now();
+        log.info(
+            "media.process.start userId={} mediaType={} quality={} bgColor={} clipStartSec={} clipEndSec={}",
+            user.getId(),
+            mediaType,
+            quality,
+            bgColor,
+            clipStartSec,
+            clipEndSec
+        );
         boolean slotAcquired = acquireInFlightSlot(mediaType);
         int tokenCost = tokenCost(quality);
         boolean watermarkEnabled = !userService.hasProAccess(user);
         JobRecord inProgress = null;
         try {
-            inProgress = reserveJob(user, mediaType, file.getOriginalFilename(), quality, tokenCost);
+            inProgress = reserveJob(user, mediaType, file.getOriginalFilename(), quality, tokenCost, clipStartSec, clipEndSec);
             EngineClient.EngineProcessResult result =
                 mediaType == MediaType.IMAGE
                     ? engineClient.processImage(file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, watermarkEnabled)
-                    : engineClient.processVideo(file, quality, bgColor, keepMaskDataUrl, eraseMaskDataUrl, watermarkEnabled);
+                    : engineClient.processVideo(
+                        file,
+                        quality,
+                        bgColor,
+                        keepMaskDataUrl,
+                        eraseMaskDataUrl,
+                        watermarkEnabled,
+                        clipStartSec,
+                        clipEndSec
+                    );
 
             StorageService.UploadResult upload = null;
             if (storageService.isEnabled()) {
@@ -421,6 +563,16 @@ public class MediaService {
             if (upload != null) {
                 enforceMyMediaCap(user.getId());
             }
+            log.info(
+                "media.process.done userId={} mediaType={} elapsedMs={} jobId={} engineJobId={} qcSuspectFrames={} tokenCost={}",
+                user.getId(),
+                mediaType,
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                done.getId(),
+                done.getEngineJobId(),
+                done.getQcSuspectFrames(),
+                tokenCost
+            );
             return new ProcessResult(
                 done.getId(),
                 done.getEngineJobId(),
@@ -437,12 +589,28 @@ public class MediaService {
                 userService.addTokens(user, tokenCost);
             }
             markFailed(inProgress, ex.getReason() == null ? "Processing failed." : ex.getReason());
+            log.warn(
+                "media.process.failed userId={} mediaType={} elapsedMs={} jobId={} reason={}",
+                user.getId(),
+                mediaType,
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                inProgress == null ? null : inProgress.getId(),
+                ex.getReason()
+            );
             throw ex;
         } catch (Exception ex) {
             if (tokenCost > 0 && inProgress != null) {
                 userService.addTokens(user, tokenCost);
             }
             markFailed(inProgress, ex.getMessage());
+            log.warn(
+                "media.process.failed userId={} mediaType={} elapsedMs={} jobId={} reason={}",
+                user.getId(),
+                mediaType,
+                Duration.between(startedAt, Instant.now()).toMillis(),
+                inProgress == null ? null : inProgress.getId(),
+                ex.getMessage()
+            );
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Processing failed.");
         } finally {
             if (slotAcquired) {
@@ -452,10 +620,18 @@ public class MediaService {
     }
 
     @Transactional
-    JobRecord reserveJob(UserAccount user, MediaType mediaType, String inputName, String quality, int tokenCost) {
+    JobRecord reserveJob(
+        UserAccount user,
+        MediaType mediaType,
+        String inputName,
+        String quality,
+        int tokenCost,
+        Double clipStartSec,
+        Double clipEndSec
+    ) {
         userService.consumeTokens(user, tokenCost);
         try {
-            return createInProgressJob(user, mediaType, inputName, quality, tokenCost);
+            return createInProgressJob(user, mediaType, inputName, quality, tokenCost, clipStartSec, clipEndSec);
         } catch (DataIntegrityViolationException ex) {
             throw concurrentProcessingError(mediaType);
         }
@@ -471,7 +647,9 @@ public class MediaService {
         String keepMaskDataUrl,
         String eraseMaskDataUrl,
         int tokenCost,
-        boolean watermarkApplied
+        boolean watermarkApplied,
+        Double clipStartSec,
+        Double clipEndSec
     ) {
         userService.consumeTokens(user, tokenCost);
         try {
@@ -490,6 +668,8 @@ public class MediaService {
             job.setTokenCommitted(false);
             job.setTokenRefunded(false);
             job.setAttemptCount(0);
+            job.setClipStartSec(clipStartSec);
+            job.setClipEndSec(clipEndSec);
             job.setStatus(JobStatus.QUEUED);
             return jobRecordRepository.saveAndFlush(job);
         } catch (DataIntegrityViolationException ex) {
@@ -544,7 +724,9 @@ public class MediaService {
             job.getBgColor(),
             job.getKeepMaskDataUrl(),
             job.getEraseMaskDataUrl(),
-            job.isWatermarkApplied()
+            job.isWatermarkApplied(),
+            job.getClipStartSec(),
+            job.getClipEndSec()
         );
     }
 
@@ -602,6 +784,7 @@ public class MediaService {
     private JobStatusResult mapStatus(JobRecord job, int tokenBalance) {
         long queuePosition = queueAheadCount(job);
         long etaSeconds = estimateEtaSeconds(job, queuePosition);
+        int progressPercent = computeProgressPercent(job, etaSeconds);
         String downloadUrl = job.getStatus() == JobStatus.SUCCESS
             ? "/api/v1/media/jobs/" + job.getId() + "/download"
             : null;
@@ -618,6 +801,7 @@ public class MediaService {
             job.getObjectKey() != null && !job.getObjectKey().isBlank(),
             queuePosition,
             etaSeconds,
+            progressPercent,
             job.getErrorMessage()
         );
     }
@@ -639,16 +823,155 @@ public class MediaService {
     }
 
     private long estimateEtaSeconds(JobRecord job, long queuePosition) {
-        int unit = job.getMediaType() == MediaType.VIDEO
-            ? Math.max(1, appProperties.getQueue().getEtaSecondsVideo())
-            : Math.max(1, appProperties.getQueue().getEtaSecondsImage());
+        long imageUnit = averageCompletedSeconds(
+            MediaType.IMAGE,
+            Math.max(1, runtimeSettingsService.intValue(RuntimeSettingsService.KEY_QUEUE_ETA_SECONDS_IMAGE))
+        );
+        long videoUnit = averageCompletedSeconds(
+            MediaType.VIDEO,
+            Math.max(1, runtimeSettingsService.intValue(RuntimeSettingsService.KEY_QUEUE_ETA_SECONDS_VIDEO))
+        );
+        int consumers = Math.max(1, appProperties.getQueue().getConsumers());
+        long etaFloor = Math.max(1, runtimeSettingsService.intValue(RuntimeSettingsService.KEY_QUEUE_ETA_MIN_SECONDS));
+        long unit = unitEtaSeconds(job.getMediaType(), imageUnit, videoUnit, etaFloor);
+
         if (job.getStatus() == JobStatus.QUEUED) {
-            return Math.max(unit, (queuePosition + 1L) * unit);
+            long activeBacklog = activeBacklogSeconds(imageUnit, videoUnit, etaFloor, consumers);
+            double queueWait = (queuePosition * (double) unit) / Math.max(1, consumers);
+            long eta = (long) Math.ceil(activeBacklog + queueWait + unit);
+            return Math.max(etaFloor, eta);
         }
         if (job.getStatus() == JobStatus.PROCESSING || job.getStatus() == JobStatus.IN_PROGRESS) {
-            return unit;
+            return processingRemainingSeconds(job, imageUnit, videoUnit, etaFloor);
         }
         return 0L;
+    }
+
+    private long unitEtaSeconds(MediaType mediaType, long imageUnit, long videoUnit, long etaFloor) {
+        long unit = mediaType == MediaType.VIDEO ? videoUnit : imageUnit;
+        return Math.max(etaFloor, unit);
+    }
+
+    private long averageCompletedSeconds(MediaType mediaType, int fallbackUnit) {
+        int sampleSize = Math.max(3, appProperties.getQueue().getEtaSampleSize());
+        List<JobRecord> recent = jobRecordRepository
+            .findTop30ByMediaTypeAndStatusAndStartedAtIsNotNullAndFinishedAtIsNotNullOrderByFinishedAtDesc(
+                mediaType,
+                JobStatus.SUCCESS
+            );
+        if (recent.isEmpty()) {
+            return Math.max(1, fallbackUnit);
+        }
+        int limit = Math.min(Math.min(sampleSize, 10), recent.size());
+        List<Long> durations = new ArrayList<>();
+        for (int i = 0; i < limit; i++) {
+            JobRecord row = recent.get(i);
+            Instant startedAt = row.getStartedAt();
+            Instant finishedAt = row.getFinishedAt();
+            if (startedAt == null || finishedAt == null || finishedAt.isBefore(startedAt)) {
+                continue;
+            }
+            long secs = Duration.between(startedAt, finishedAt).getSeconds();
+            if (secs <= 0) {
+                continue;
+            }
+            durations.add(secs);
+        }
+        if (durations.isEmpty()) {
+            return Math.max(1, fallbackUnit);
+        }
+        List<Long> sorted = new ArrayList<>(durations);
+        Collections.sort(sorted);
+        long median = sorted.get(sorted.size() / 2);
+        long fallback = Math.max(1, fallbackUnit);
+        long clipUpper = Math.max(fallback * 3L, Math.max(Math.round(median * 1.6), median + 20L));
+
+        double weightedSum = 0.0;
+        double weightTotal = 0.0;
+        for (int i = 0; i < durations.size(); i++) {
+            long bounded = Math.min(durations.get(i), clipUpper);
+            double weight = Math.pow(0.58, i); // adapt fast after runtime improvements
+            weightedSum += bounded * weight;
+            weightTotal += weight;
+        }
+        long estimate = weightTotal <= 0.0
+            ? fallback
+            : Math.round(weightedSum / weightTotal);
+        return Math.max(1L, estimate);
+    }
+
+    private long processingRemainingSeconds(JobRecord job, long imageUnit, long videoUnit, long etaFloor) {
+        long unit = unitEtaSeconds(job.getMediaType(), imageUnit, videoUnit, etaFloor);
+        Instant anchor = job.getStartedAt();
+        if (anchor == null) {
+            anchor = job.getUpdatedAt();
+        }
+        if (anchor == null) {
+            anchor = job.getCreatedAt();
+        }
+        long elapsed = 0L;
+        if (anchor != null) {
+            elapsed = Math.max(0L, Duration.between(anchor, Instant.now()).getSeconds());
+        }
+        long remaining = unit - elapsed;
+        return Math.max(etaFloor, remaining);
+    }
+
+    private long activeBacklogSeconds(long imageUnit, long videoUnit, long etaFloor, int consumers) {
+        List<JobRecord> active = jobRecordRepository.findByStatusInOrderByStartedAtAscCreatedAtAsc(
+            List.of(JobStatus.PROCESSING, JobStatus.IN_PROGRESS)
+        );
+        if (active.isEmpty()) {
+            return 0L;
+        }
+        if (active.size() < Math.max(1, consumers)) {
+            return 0L;
+        }
+        long totalRemaining = 0L;
+        for (JobRecord activeJob : active) {
+            totalRemaining += processingRemainingSeconds(activeJob, imageUnit, videoUnit, etaFloor);
+        }
+        return (long) Math.ceil(totalRemaining / (double) Math.max(1, consumers));
+    }
+
+    private int computeProgressPercent(JobRecord job, long etaSeconds) {
+        if (job == null || job.getStatus() == null) {
+            return 0;
+        }
+        JobStatus status = job.getStatus();
+        if (status == JobStatus.SUCCESS) {
+            return 100;
+        }
+        if (status == JobStatus.FAILED) {
+            return 0;
+        }
+
+        Instant anchor = status == JobStatus.QUEUED ? job.getCreatedAt() : job.getStartedAt();
+        if (anchor == null) {
+            anchor = job.getUpdatedAt();
+        }
+        if (anchor == null) {
+            anchor = job.getCreatedAt();
+        }
+        long elapsed = anchor == null ? 0L : Math.max(0L, Duration.between(anchor, Instant.now()).getSeconds());
+        long remaining = Math.max(1L, etaSeconds);
+        long total = Math.max(1L, elapsed + remaining);
+        int progress = (int) Math.round((elapsed * 100.0) / total);
+
+        if (status == JobStatus.QUEUED) {
+            return clamp(progress, 2, 64);
+        }
+        return clamp(progress, 65, 99);
+    }
+
+    private int clamp(int value, int min, int max) {
+        if (value < min) {
+            return min;
+        }
+        if (value > max) {
+            return max;
+        }
+        return value;
     }
 
     private boolean acquireInFlightSlot(MediaType mediaType) {
@@ -668,8 +991,8 @@ public class MediaService {
 
     private int tokenCost(String quality) {
         return "ultra".equalsIgnoreCase(quality)
-            ? appProperties.getDefaults().getTokenCostUltra()
-            : appProperties.getDefaults().getTokenCostBalanced();
+            ? runtimeSettingsService.intValue(RuntimeSettingsService.KEY_TOKEN_COST_ULTRA)
+            : runtimeSettingsService.intValue(RuntimeSettingsService.KEY_TOKEN_COST_BALANCED);
     }
 
     private JobRecord createInProgressJob(
@@ -677,7 +1000,9 @@ public class MediaService {
         MediaType mediaType,
         String inputName,
         String quality,
-        int tokenCost
+        int tokenCost,
+        Double clipStartSec,
+        Double clipEndSec
     ) {
         JobRecord job = new JobRecord();
         job.setUser(user);
@@ -685,6 +1010,8 @@ public class MediaService {
         job.setInputName(inputName == null ? "unknown" : inputName);
         job.setQuality(quality == null ? "balanced" : quality);
         job.setTokenCost(tokenCost);
+        job.setClipStartSec(clipStartSec);
+        job.setClipEndSec(clipEndSec);
         job.setStatus(JobStatus.IN_PROGRESS);
         return jobRecordRepository.saveAndFlush(job);
     }
